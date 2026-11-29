@@ -45,8 +45,17 @@ The Dockerfile already defines `ENTRYPOINT ["python", "-m", "sellbird"]`, so
 
 `DATA_DIR=/data` puts the SQLite database, OAuth tokens, logs and dashboard
 tokens on the mounted volume. Without the volume, a redeploy loses them. The
-config, prompts and skills live in the image under `/app`; train once and back
-up `sellbird.local.yaml` from `/app` as well if you customise it.
+image's entrypoint fixes the volume's ownership as root, then drops to the
+non-root `sellbird` user, so a root-owned Railway volume does not need a manual
+`chmod`. The config, prompts and skills live in the image under `/app`; train
+once and back up `sellbird.local.yaml` from `/app` as well if you customise it.
+
+To rotate the exposed dashboard token:
+
+```bash
+railway run rm -f /data/dashboard-token
+railway restart
+```
 
 ## Health and safety checks
 

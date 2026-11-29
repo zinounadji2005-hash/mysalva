@@ -35,11 +35,19 @@ def test_compose_mounts_directory_for_atomic_saves():
 def test_railway_start_command_is_only_entrypoint_arguments():
     railway = json.loads((PROJECT_ROOT / "railway.json").read_text(encoding="utf-8"))
     dockerfile = (PROJECT_ROOT / "Dockerfile").read_text(encoding="utf-8")
-    assert 'ENTRYPOINT ["python", "-m", "sellbird"]' in dockerfile
-    # Railway appends startCommand to ENTRYPOINT; repeating the module path
-    # makes the CLI receive `python` as a subcommand and exit immediately.
+    assert 'ENTRYPOINT ["/usr/local/bin/sellbird-entrypoint"]' in dockerfile
+    # Railway appends startCommand to ENTRYPOINT; the wrapper turns it into
+    # `python -m sellbird dashboard --hosted`.
     assert railway["deploy"]["startCommand"] == "dashboard --hosted"
-    assert "python -m sellbird" not in railway["deploy"]["startCommand"]
+
+
+def test_docker_entrypoint_prepares_volume_then_drops_privileges():
+    dockerfile = (PROJECT_ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert "gosu" in dockerfile
+    assert 'DATA_DIR="${DATA_DIR:-/app/data}"' in dockerfile
+    assert 'chown -R sellbird:sellbird "$DATA_DIR"' in dockerfile
+    assert 'exec gosu sellbird python -m sellbird "$@"' in dockerfile
+    assert 'exec gosu sellbird "$@"' in dockerfile
 
 
 def test_setup_and_atomic_training_saves_survive_reloading(tmp_path, monkeypatch):
