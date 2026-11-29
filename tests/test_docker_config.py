@@ -1,4 +1,5 @@
 """Compose must preserve atomic saves without exposing the dashboard."""
+import json
 from pathlib import Path
 
 import yaml
@@ -29,6 +30,16 @@ def test_compose_mounts_directory_for_atomic_saves():
     assert not root.get("read_only", False)
     # Nested single-file mounts would prevent os.replace for these files.
     assert not any(mount["target"].startswith("/app/") for mount in mounts)
+
+
+def test_railway_start_command_is_only_entrypoint_arguments():
+    railway = json.loads((PROJECT_ROOT / "railway.json").read_text(encoding="utf-8"))
+    dockerfile = (PROJECT_ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert 'ENTRYPOINT ["python", "-m", "sellbird"]' in dockerfile
+    # Railway appends startCommand to ENTRYPOINT; repeating the module path
+    # makes the CLI receive `python` as a subcommand and exit immediately.
+    assert railway["deploy"]["startCommand"] == "dashboard --hosted"
+    assert "python -m sellbird" not in railway["deploy"]["startCommand"]
 
 
 def test_setup_and_atomic_training_saves_survive_reloading(tmp_path, monkeypatch):

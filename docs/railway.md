@@ -3,6 +3,8 @@
 Railway runs the same image as Docker, but with the dashboard in **hosted**
 mode. The dashboard binds `0.0.0.0` on the port Railway injects as `$PORT`,
 and the repository's `railway.json` sets the start command and health check.
+The Dockerfile already defines `ENTRYPOINT ["python", "-m", "sellbird"]`, so
+`startCommand` only supplies its arguments — do not repeat the module path.
 
 > Hosted mode relaxes the dashboard's Host/Origin checks because a Railway
 > proxy supplies its own hostname. Keep the generated dashboard token private
