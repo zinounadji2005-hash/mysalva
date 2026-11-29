@@ -203,7 +203,9 @@ def cmd_dashboard(args):
     from sellbird.dashboard import DashboardSetupError, dashboard_url, start_dashboard
     from sellbird.dashboard_auth import TokenError
 
-    hosted = bool(getattr(args, "hosted", False))
+    # On Railway the proxy reaches the container over the network, so bind
+    # 0.0.0.0 even if --hosted never reached the Dockerfile entrypoint.
+    hosted = bool(getattr(args, "hosted", False)) or bool(os.getenv("RAILWAY_ENVIRONMENT_ID"))
     host, port = args.host, args.port
     if hosted:
         if host == "127.0.0.1":
