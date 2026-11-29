@@ -144,6 +144,7 @@ class Brain:
             # (the client still falls back to os.getenv when env is omitted).
             e = self.env
             self.openai_compat = OpenAICompatClient(
+                providers=(getattr(e, "openai_compat_providers", "") if e else ""),
                 base_url=getattr(e, "openai_compat_base_url", "") if e else "",
                 api_key=getattr(e, "openai_compat_api_key", "") if e else "",
                 model=self.model or (getattr(e, "openai_compat_model", "") if e else ""),

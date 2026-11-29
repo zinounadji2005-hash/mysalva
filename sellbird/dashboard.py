@@ -126,6 +126,11 @@ _env_lock = asyncio.Lock()
 # ── Helpers ──
 
 
+def _hosted_mode() -> bool:
+    """Mirrors config.hosted_mode_enabled without importing config at import time."""
+    return os.getenv("SELLBIRD_HOSTED", "").strip().lower() in ("1", "true", "yes", "on")
+
+
 async def query_db(sql: str, params: tuple = ()) -> list[dict]:
     """Run a query and return results as list of dicts.
 
@@ -243,6 +248,31 @@ def _check_sellbird_pid() -> int | None:
     return None
 
 
+def _autostart_requested() -> bool:
+    """Should a hosted dashboard bring the heartbeat up on boot?
+
+    Railway has no operator at the console to press Start. An explicit
+    ``SELLBIRD_AUTOSTART=1`` wins; otherwise both matchmaking switches must be
+    on (YAML or Railway Variables) before a 24/7 engine is started.
+    """
+    if not _hosted_mode():
+        return False
+    truthy = ("1", "true", "yes", "on")
+    if os.getenv("SELLBIRD_AUTOSTART", "").strip().lower() in truthy:
+        return True
+    # Railway Variables can say "autonomous" even when the YAML loader has
+    # no workspace config bound to this request.
+    if (os.getenv("MATCHMAKING_ENABLED", "").strip().lower() in truthy
+            and os.getenv("MATCHMAKING_AUTONOMOUS", "").strip().lower() in truthy):
+        return True
+    try:
+        from sellbird.config import load_config
+        mm = load_config().matchmaking
+        return bool(mm.enabled and mm.autonomous)
+    except Exception:
+        return False
+
+
 # ── Setup Status ──
 
 
@@ -276,14 +306,26 @@ async def get_setup_status():
         "help": "Run: python3 -m venv .venv && source .venv/bin/activate && pip install -e .",
     })
 
-    # 2. Env file
+    # 2. Secrets: a local .env, or service Variables on a hosted install.
     env_vars = _read_env_file()
-    env_exists = ENV_FILE.exists() and bool(env_vars)
+    hosted = _hosted_mode()
+    hosted_keys = (
+        "OPENAI_COMPAT_PROVIDERS", "OPENAI_COMPAT_API_KEY", "TELEGRAM_BOT_TOKEN",
+        "SMTP_HOST", "SMTP_USERNAME", "SMTP_PASSWORD", "REOON_API_KEY",
+        "ZEROBOUNCE_API_KEY", "HUNTER_API_KEY", "INSTANTLY_API_KEY",
+    )
+    env_exists = (ENV_FILE.exists() and bool(env_vars)) or (
+        hosted and any((os.getenv(k, "") or "").strip() for k in hosted_keys)
+    )
     checks.append({
         "id": "env_file", "label": "Add your keys",
         "done": env_exists,
         "required": True,
-        "help": "Your email and address-checking keys stay on this computer. Add them in Sending and keys.",
+        "help": (
+            "Add your provider, mail and verification keys in Railway Variables."
+            if hosted else
+            "Your email and address-checking keys stay on this computer. Add them in Sending and keys."
+        ),
     })
 
     # 3. Email provider configured (matches channels.email.provider)
@@ -335,9 +377,12 @@ async def get_setup_status():
     if config_path.exists():
         try:
             cfg = yaml.safe_load(read_user_text(config_path))
-            company = cfg.get("persona", {}).get("company", "")
-            product = cfg.get("product", {}).get("name", "")
-            config_valid = company not in ("Your Company", "") and product not in ("Your Product", "")
+            company = str(cfg.get("persona", {}).get("company", "") or "").strip()
+            product = str(cfg.get("product", {}).get("name", "") or "").strip()
+            config_valid = (
+                company.lower() not in ("your company", "your_agency_name", "")
+                and product.lower() != "your product"
+            )
         except Exception:
             pass
     checks.append({
@@ -347,8 +392,14 @@ async def get_setup_status():
         "help": "What you sell and who you sell to. Fill in Your company, or ask your agent to train Sellbird on your website.",
     })
 
-    # 6. Product trained
-    product_trained = (PROJECT_ROOT / "skills" / "product_knowledge.md").exists()
+    # 6. Product trained (on hosted installs the knowledge file is on the volume)
+    product_trained = any(
+        p.exists()
+        for p in (
+            DATA_DIR / "skills" / "product_knowledge.md",
+            PROJECT_ROOT / "skills" / "product_knowledge.md",
+        )
+    )
     checks.append({
         "id": "product_trained", "label": "Teach Sellbird your product",
         "done": product_trained,
@@ -792,14 +843,24 @@ async def trulyinbox_other():
 def _offer_config_file() -> Path:
     """Where the offer is saved. The tracked sellbird.yaml template stays
     untrained: your offer goes in the gitignored sellbird.local.yaml, which
-    then holds your whole config (as `sellbird train` does)."""
+    then holds your whole config (as `sellbird train` does).
+
+    On Railway that local override lives on the mounted volume, because the
+    container filesystem is replaced on every deploy.
+    """
+    from sellbird.config import hosted_config_file, hosted_mode_enabled
+
     target = _resolve_config_file()
-    if target.name == "sellbird.yaml":
+    if hosted_mode_enabled():
+        local = hosted_config_file()
+    elif target.name == "sellbird.yaml":
         local = target.with_name("sellbird.local.yaml")
-        if not local.exists():
-            shutil.copyfile(target, local)
-        target = local
-    return target
+    else:
+        return target
+    if not local.exists():
+        local.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(target, local)
+    return local
 
 
 async def _offer_brain():
@@ -1124,7 +1185,8 @@ async def start_sellbird():
     from sellbird.main import _needs_setup
     if _needs_setup():
         return {"success": False,
-                "message": "Sellbird isn't set up yet. Run `sellbird setup` in a terminal first."}
+                "message": ("Sellbird isn't set up yet. Fill in Your company in the dashboard "
+                            "or run `sellbird setup` in a terminal first.")}
 
     # Ensure data dir exists
     DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -2128,14 +2190,25 @@ _ENGINE_WORKERS = {"scout", "writer", "sender", "handler", "analyst", "discover"
 _YOU = {"user", "dashboard"}
 
 
-def _agent_name() -> str:
-    """The thinking agent's name, from the brain Sellbird is set to use."""
+def _brain_provider() -> str:
+    """The configured thinking provider, from a Railway Variable or YAML."""
+    from_env = os.getenv("BRAIN_PROVIDER", "").strip().lower()
+    if from_env:
+        return from_env
     from sellbird.config import load_config
     try:
-        cfg = load_config(str(_resolve_config_file()))
-        return {"claude": "Claude", "codex": "Codex"}.get(cfg.brain.provider, "Your agent")
+        return str(load_config(str(_resolve_config_file())).brain.provider or "").strip().lower()
     except Exception:
-        return "Your agent"
+        return ""
+
+
+def _agent_name() -> str:
+    """The thinking agent's name, from the brain Sellbird is set to use."""
+    return {
+        "claude": "Claude",
+        "codex": "Codex",
+        "openai_compat": "OpenAI-compatible",
+    }.get(_brain_provider(), "Your agent")
 
 
 def _parse_ts(value) -> datetime | None:
@@ -2206,6 +2279,7 @@ async def agent_report(limit: int = 12):
     off = await _agent_is_off()
     return {
         "name": _agent_name(),
+        "brain_provider": _brain_provider(),
         "chip": "off" if off else ("working" if running else ("connected" if recent else "not_connected")),
         "engine_running": running, "last_seen": last_seen,
         "day": day, "log": merged[:limit],
@@ -4778,6 +4852,16 @@ def start_dashboard(host: str = "127.0.0.1", port: int = 5555, hosted: bool = Fa
         # though the middleware was installed at import time.
         os.environ["SELLBIRD_HOSTED"] = "1"
         print("  Hosted mode: keep the generated token private and use HTTPS at the proxy.\n")
+        if _autostart_requested():
+            try:
+                result = asyncio.run(start_sellbird())
+                if result.get("success"):
+                    print(f"  Autonomous Sellbird started (pid {result.get('pid')}).")
+                else:
+                    print(f"  Autonomous start skipped: {result.get('message', 'unknown reason')}")
+            except Exception as e:
+                logger.warning("Could not autostart the hosted engine: %s", e)
+                print(f"  Could not autostart the engine: {e}")
 
     print(f"\n  Sellbird Dashboard running. Open this link to unlock it:\n\n    {url}\n")
     print(f"  The token is stored in {token_store.path} (owner-only). Keep the link")

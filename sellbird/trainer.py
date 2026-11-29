@@ -19,7 +19,9 @@ from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 
 from sellbird.brain import Brain
-from sellbird.config import BrainConfig, load_brain_config
+from sellbird.config import (
+    BrainConfig, hosted_config_file, hosted_mode_enabled, load_brain_config,
+)
 from sellbird.public_http import UnsafeURLError, public_http_client
 from sellbird.state import StateManager
 
@@ -27,7 +29,16 @@ logger = logging.getLogger("sellbird.trainer")
 
 MAX_OBJECTION_ATTEMPTS = 3
 
-from sellbird.paths import PROJECT_ROOT
+from sellbird.paths import DATA_DIR, PROJECT_ROOT
+
+
+def _skills_dir() -> Path:
+    """Hosted training writes to the persistent volume, not the image."""
+    if os.getenv("SELLBIRD_HOSTED", "").strip().lower() in ("1", "true", "yes", "on"):
+        target = DATA_DIR / "skills"
+        target.mkdir(parents=True, exist_ok=True)
+        return target
+    return PROJECT_ROOT / "skills"
 from sellbird.textio import read_user_text
 from sellbird.untrusted import UNTRUSTED_RULE, fence
 
@@ -567,7 +578,10 @@ class Trainer:
         # so training works no matter what directory it's launched from)
         config_path = Path(output_path)
         if not config_path.is_absolute():
-            config_path = PROJECT_ROOT / config_path
+            config_path = (
+                hosted_config_file() if hosted_mode_enabled()
+                else PROJECT_ROOT / config_path
+            )
         guessed_email = config["persona"]["email"]
         config = write_trained_config(config, config_path)
 
@@ -907,7 +921,7 @@ Do NOT pursue prospects who:
 {product_info.get('tone', 'professional, consultative, confident')}
 """
 
-        skills_path = PROJECT_ROOT / "skills" / "product_knowledge.md"
+        skills_path = _skills_dir() / "product_knowledge.md"
         skills_path.write_text(knowledge, encoding="utf-8")
         print(f"      Generated: skills/product_knowledge.md")
 
@@ -955,7 +969,7 @@ What prospects do instead of buying a solution like ours:
 ---
 """
 
-        skills_path = PROJECT_ROOT / "skills" / "competitive_intel.md"
+        skills_path = _skills_dir() / "competitive_intel.md"
         skills_path.write_text(cards, encoding="utf-8")
         print(f"      Generated: skills/competitive_intel.md")
 

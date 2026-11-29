@@ -8,6 +8,7 @@ sends a message or spends an inference call.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import subprocess
 import sys
@@ -669,3 +670,172 @@ def test_data_dir_env_is_read_before_sellbird_imports(tmp_path):
     assert result.returncode == 0, result.stderr
     expected = str((tmp_path / "railway-data").resolve())
     assert result.stdout.splitlines() == [expected, expected]
+
+
+def test_openai_compat_parses_provider_chain(monkeypatch):
+    from sellbird.integrations import openai_compat as compat
+
+    monkeypatch.delenv("OPENAI_COMPAT_PROVIDERS", raising=False)
+    chain = json.dumps([
+        {"name": "agentrouter", "base_url": "https://agentrouter.org/v1",
+         "api_key": "ar-key", "model": "gpt-5.6-sol"},
+        {"name": "openrouter", "base_url": "https://openrouter.ai/api/v1",
+         "api_key": "or-key", "model": "meta-llama/llama-3.3-70b-instruct:free"},
+        {"name": "nvidia", "base_url": "https://integrate.api.nvidia.com/v1/",
+         "api_key": "nv-key", "model": "meta/llama-3.3-70b-instruct"},
+    ])
+    client = compat.OpenAICompatClient(providers=chain)
+    assert [(p.name, p.endpoint) for p in client.providers] == [
+        ("agentrouter", "https://agentrouter.org/v1/chat/completions"),
+        ("openrouter", "https://openrouter.ai/api/v1/chat/completions"),
+        ("nvidia", "https://integrate.api.nvidia.com/v1/chat/completions"),
+    ]
+    assert compat.asyncio.run(client.preflight()) is None
+    assert len(client.fingerprint()) == 3
+
+    shorthand = compat.OpenAICompatClient(
+        providers=("groq|https://api.groq.com/openai/v1|g-key|llama-3.3-70b-versatile;"
+                   "nvidia|https://integrate.api.nvidia.com/v1|n-key|meta/llama-3.3-70b-instruct")
+    )
+    assert [p.name for p in shorthand.providers] == ["groq", "nvidia"]
+    assert shorthand.providers[0].api_key == "g-key"
+
+
+@pytest.mark.asyncio
+async def test_openai_compat_falls_back_to_next_provider_on_auth(monkeypatch):
+    from sellbird.integrations import openai_compat as compat
+
+    _FakeAsyncClient.calls = []
+    _FakeAsyncClient.script = [
+        _FakeResponse(401, text="bad key"),
+        _FakeResponse(200, {
+            "model": "llama", "choices": [{"message": {"content": "ok"}}],
+        }),
+    ]
+    monkeypatch.setattr(
+        compat.httpx, "AsyncClient",
+        lambda **kwargs: _FakeAsyncClient(timeout=kwargs.get("timeout")),
+    )
+    client = compat.OpenAICompatClient(
+        providers=json.dumps([
+            {"name": "bad", "base_url": "https://one.example/v1", "api_key": "bad-key",
+             "model": "m"},
+            {"name": "good", "base_url": "https://two.example/v1", "api_key": "good-key",
+             "model": "m"},
+        ]),
+        min_interval_seconds=0,
+    )
+    result = await client.run("hi", max_retries=0)
+
+    assert result.text == "ok"
+    assert result.provider == "good"
+    assert [c["url"] for c in _FakeAsyncClient.calls] == [
+        "https://one.example/v1/chat/completions",
+        "https://two.example/v1/chat/completions",
+    ]
+    assert [c["headers"]["Authorization"] for c in _FakeAsyncClient.calls] == [
+        "Bearer bad-key", "Bearer good-key",
+    ]
+
+
+def test_brain_passes_provider_chain_to_compat_client():
+    from sellbird.brain import Brain
+    from sellbird.config import BrainConfig
+
+    chain = json.dumps([
+        {"name": "agentrouter", "base_url": "https://agentrouter.org/v1",
+         "api_key": "ar-key", "model": "gpt-5.6-sol"},
+    ])
+    brain = Brain(None, BrainConfig(provider="openai_compat"),
+                  env=_env(openai_compat_providers=chain))
+    assert [p.name for p in brain.openai_compat.providers] == ["agentrouter"]
+
+
+def test_matchmaking_env_overrides_are_applied(monkeypatch):
+    from sellbird.config import load_config
+
+    monkeypatch.setenv("BRAIN_PROVIDER", "openai_compat")
+    monkeypatch.setenv("MATCHMAKING_ENABLED", "true")
+    monkeypatch.setenv("MATCHMAKING_AUTONOMOUS", "true")
+    monkeypatch.setenv("MATCHMAKING_DISCOVERY_INTERVAL_MINUTES", "5")  # clamped to 15
+    monkeypatch.setenv("MATCHMAKING_DISCOVERY_LIMIT", "99")             # clamped to 25
+    monkeypatch.setenv("MATCHMAKING_AGENCY_MARGIN_PCT", "30")
+    monkeypatch.setenv("MATCHMAKING_MIN_MATCH_SCORE", "70")
+
+    cfg = load_config(str(PROJECT_ROOT / "sellbird.yaml"))
+    assert cfg.brain.provider == "openai_compat"
+    assert cfg.matchmaking.enabled is True
+    assert cfg.matchmaking.autonomous is True
+    assert cfg.matchmaking.discovery_interval_minutes == 15
+    assert cfg.matchmaking.discovery_limit == 25
+    assert cfg.matchmaking.agency_margin_pct == 30
+    assert cfg.matchmaking.min_match_score == 70
+
+
+def test_hosted_setup_uses_persistent_config_and_skips_local_env(tmp_path, monkeypatch):
+    from sellbird import config as config_mod
+    from sellbird import dashboard, main as main_mod
+
+    data_dir = tmp_path / "railway-data"
+    data_dir.mkdir()
+    monkeypatch.setenv("SELLBIRD_HOSTED", "1")
+    monkeypatch.setattr(config_mod, "DATA_DIR", data_dir)
+
+    # No .env on a container, and the shipped template still has placeholders.
+    assert main_mod._needs_setup() is True
+
+    target = dashboard._offer_config_file()
+    assert target == data_dir / "sellbird.local.yaml"
+    assert target.exists()
+    text = target.read_text(encoding="utf-8").replace(
+        'company: "YOUR_AGENCY_NAME"', 'company: "Acme Agency"'
+    ).replace('name: "Your Product"', 'name: "Creator Matchmaking"')
+    target.write_text(text, encoding="utf-8")
+
+    assert Path(config_mod._find_config_file()) == target
+    assert main_mod._needs_setup() is False
+    # A second save must not overwrite the trained override with the template.
+    assert dashboard._offer_config_file() == target
+    assert "Acme Agency" in target.read_text(encoding="utf-8")
+
+
+def test_hosted_autostart_predicate(monkeypatch):
+    from sellbird import dashboard
+
+    monkeypatch.setenv("SELLBIRD_HOSTED", "1")
+    monkeypatch.delenv("SELLBIRD_AUTOSTART", raising=False)
+    monkeypatch.setenv("MATCHMAKING_ENABLED", "true")
+    monkeypatch.setenv("MATCHMAKING_AUTONOMOUS", "true")
+    assert dashboard._autostart_requested() is True
+
+    monkeypatch.setenv("MATCHMAKING_ENABLED", "false")
+    assert dashboard._autostart_requested() is False
+
+    monkeypatch.setenv("SELLBIRD_AUTOSTART", "1")
+    assert dashboard._autostart_requested() is True
+
+    monkeypatch.setenv("SELLBIRD_HOSTED", "0")
+    assert dashboard._autostart_requested() is False
+
+
+def test_hosted_dashboard_starts_engine_on_boot(monkeypatch):
+    from sellbird import dashboard
+
+    started: list[bool] = []
+
+    async def fake_start():
+        started.append(True)
+        return {"success": True, "pid": 123}
+
+    monkeypatch.setenv("SELLBIRD_HOSTED", "")
+    monkeypatch.setenv("SELLBIRD_AUTOSTART", "1")
+    monkeypatch.setattr(dashboard, "_autostart_requested", lambda: True)
+    monkeypatch.setattr(dashboard, "start_sellbird", fake_start)
+    monkeypatch.setattr(dashboard, "dashboard_url", lambda *a, **k: "https://example/#token=x")
+    monkeypatch.setitem(sys.modules, "sellbird.dashboard_instance", SimpleNamespace(
+        write=lambda *a, **k: None, remove=lambda *a, **k: None,
+    ))
+    monkeypatch.setitem(sys.modules, "uvicorn", SimpleNamespace(run=lambda *a, **k: None))
+
+    dashboard.start_dashboard("0.0.0.0", 8080, hosted=True)
+    assert started == [True]

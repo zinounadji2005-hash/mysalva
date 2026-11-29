@@ -83,11 +83,20 @@ def test_the_name_follows_the_brain(client, monkeypatch, tmp_path):  # noqa: F81
     import yaml
     from sellbird.paths import PROJECT_ROOT
     asyncio.run(StateManager(str(client.db_path)).init_db())
+    monkeypatch.delenv("BRAIN_PROVIDER", raising=False)
     base = yaml.safe_load((PROJECT_ROOT / "sellbird.yaml").read_text(encoding="utf-8"))
     cfg = tmp_path / "sellbird.yaml"
     monkeypatch.setattr(dash, "_resolve_config_file", lambda: cfg)
-    for provider, name in (("claude", "Claude"), ("codex", "Codex")):
+    for provider, name in (
+        ("claude", "Claude"),
+        ("codex", "Codex"),
+        ("openai_compat", "OpenAI-compatible"),
+    ):
         cfg.write_text(yaml.safe_dump({**base, "brain": {"provider": provider}}), encoding="utf-8")
-        assert client.get("/api/agent/report").json()["name"] == name
+        report = client.get("/api/agent/report").json()
+        assert report["name"] == name
+        assert report["brain_provider"] == provider
     cfg.write_text("not: [valid", encoding="utf-8")
     assert client.get("/api/agent/report").json()["name"] == "Your agent"
+    monkeypatch.setenv("BRAIN_PROVIDER", "openai_compat")
+    assert client.get("/api/agent/report").json()["name"] == "OpenAI-compatible"

@@ -111,20 +111,48 @@ sellbird matchmaking telegram-test          # check the bot connection
 
 A deal id may be a prefix. With no id, the most recent deal is used.
 
-## Using an OpenAI-compatible model
+## Railway Variables (no YAML edit needed)
 
-On a host without Claude or Codex (Railway, for example), set:
+The same switches can be set as service Variables, which is what a container
+redeploy needs:
 
 ```dotenv
-OPENAI_COMPAT_BASE_URL=https://api.openai.com/v1
-OPENAI_COMPAT_API_KEY=your-key
-OPENAI_COMPAT_MODEL=gpt-4o-mini
-OPENAI_COMPAT_FALLBACK_MODELS=gpt-4o,model-from-another-provider
+BRAIN_PROVIDER=openai_compat
+MATCHMAKING_ENABLED=true
+MATCHMAKING_AUTONOMOUS=true
+MATCHMAKING_DISCOVERY_INTERVAL_MINUTES=240
+MATCHMAKING_DISCOVERY_LIMIT=8
+MATCHMAKING_AGENCY_MARGIN_PCT=25
+MATCHMAKING_MIN_MATCH_SCORE=65
+SELLBIRD_AUTOSTART=1
+```
+
+`SELLBIRD_AUTOSTART=1` starts the heartbeat when the hosted dashboard boots;
+otherwise it also starts when both matchmaking switches are enabled. Local
+installs are unaffected. Values are clamped to the schema bounds, so a bad
+digit in a Variable cannot prevent startup.
+
+## Using an OpenAI-compatible model
+
+On a host without Claude or Codex (Railway, for example), set
+`BRAIN_PROVIDER=openai_compat` and an ordered provider chain:
+
+```dotenv
+OPENAI_COMPAT_PROVIDERS=[{"name":"agentrouter","base_url":"https://agentrouter.org/v1","api_key":"...","model":"gpt-5.6-sol"},{"name":"openrouter","base_url":"https://openrouter.ai/api/v1","api_key":"...","model":"meta-llama/llama-3.3-70b-instruct:free"},{"name":"nvidia","base_url":"https://integrate.api.nvidia.com/v1","api_key":"...","model":"meta/llama-3.3-70b-instruct"}]
 OPENAI_COMPAT_TIMEOUT=60
 OPENAI_COMPAT_MIN_INTERVAL=1
 ```
 
-and either put `brain.provider: openai_compat` in `sellbird.yaml` or run
-`sellbird train --provider openai_compat <your-site-url>`. Requests use a
-timeout, retry transient failures, are throttled, and fall back to the listed
-models in order. Usage is recorded as `openai_compat` in `sellbird usage`.
+A semicolon shorthand is also accepted:
+`name|base_url|api_key|model;name2|base_url2|key2|model2`. The legacy
+`OPENAI_COMPAT_BASE_URL`, `_API_KEY`, `_MODEL` and `_FALLBACK_MODELS` variables
+still work as a single provider.
+
+Every entry has its own key and model(s). Requests use an explicit timeout,
+are throttled to a configurable minimum interval, retry transient failures
+with backoff, and move to the **next provider** after an auth failure, rate
+limit, missing model or exhausted retry. AgentRouter
+(`https://agentrouter.org/v1`), OpenRouter (`https://openrouter.ai/api/v1`),
+NVIDIA (`https://integrate.api.nvidia.com/v1`) and Groq
+(`https://api.groq.com/openai/v1`) all speak this protocol. Usage is recorded
+as `openai_compat` in `sellbird usage`.

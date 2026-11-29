@@ -18,7 +18,7 @@ from pydantic import (
     BaseModel, Field, PrivateAttr, TypeAdapter, ValidationError, field_validator, model_validator,
 )
 
-from sellbird.paths import PROJECT_ROOT
+from sellbird.paths import DATA_DIR, PROJECT_ROOT
 
 logger = logging.getLogger("sellbird.config")
 
@@ -969,6 +969,7 @@ class SellbirdConfig(BaseModel):
 class EnvConfig(BaseModel):
     instantly_api_key: str = ""
     # OpenAI-compatible LLM provider (OmniRoute / OpenRouter / free keys)
+    openai_compat_providers: str = ""
     openai_compat_base_url: str = ""
     openai_compat_api_key: str = ""
     openai_compat_model: str = ""
@@ -1081,6 +1082,37 @@ def load_config(config_path: str | None = None) -> SellbirdConfig:
         brain_data["provider"] = env_provider
         data = {**data, "brain": brain_data}
 
+    # Railway has no editable YAML on a redeploy: operators opt in through
+    # Variables instead. Only set keys whose variable is actually present.
+    match_section = data.get("matchmaking")
+    match_data = dict(match_section) if isinstance(match_section, dict) else {}
+    for key, env_name, parser in (
+        ("enabled", "MATCHMAKING_ENABLED", _env_bool),
+        ("autonomous", "MATCHMAKING_AUTONOMOUS", _env_bool),
+        ("discovery_interval_minutes", "MATCHMAKING_DISCOVERY_INTERVAL_MINUTES", _env_int),
+        ("discovery_limit", "MATCHMAKING_DISCOVERY_LIMIT", _env_int),
+        ("agency_margin_pct", "MATCHMAKING_AGENCY_MARGIN_PCT", _env_float),
+        ("min_match_score", "MATCHMAKING_MIN_MATCH_SCORE", _env_int),
+    ):
+        raw = os.getenv(env_name, "").strip()
+        if raw:
+            parsed = parser(env_name, None)
+            if parsed is None:
+                continue
+            # Railway Variables are free text; clamp them to the same bounds
+            # the YAML schema uses so one bad digit cannot break a redeploy.
+            if key == "discovery_interval_minutes":
+                parsed = max(15, parsed)
+            elif key == "discovery_limit":
+                parsed = min(25, max(1, parsed))
+            elif key == "agency_margin_pct":
+                parsed = min(99.0, max(0.0, parsed))
+            elif key == "min_match_score":
+                parsed = min(100, max(0, parsed))
+            match_data[key] = parsed
+    if match_data:
+        data = {**data, "matchmaking": match_data}
+
     try:
         config = SellbirdConfig(**data)
         config._source_path = str(config_path)
@@ -1138,6 +1170,35 @@ def load_brain_config(config_path: str | None = None) -> BrainConfig:
         )
 
 
+def _env_bool(name: str, default: bool | None = None) -> bool | None:
+    raw = os.getenv(name, "").strip().lower()
+    if raw in ("1", "true", "yes", "on"):
+        return True
+    if raw in ("0", "false", "no", "off"):
+        return False
+    return default
+
+
+def _env_int(name: str, default: int | None = None) -> int | None:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        return default
+
+
+def _env_float(name: str, default: float | None = None) -> float | None:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        return default
+
+
 def _safe_float_env(name: str, default: float) -> float:
     raw = os.getenv(name, "").strip()
     if not raw:
@@ -1154,6 +1215,7 @@ def load_env() -> EnvConfig:
     load_dotenv()
     env = EnvConfig(
         instantly_api_key=os.getenv("INSTANTLY_API_KEY", "").strip(),
+        openai_compat_providers=os.getenv("OPENAI_COMPAT_PROVIDERS", "").strip(),
         openai_compat_base_url=os.getenv("OPENAI_COMPAT_BASE_URL", "").strip(),
         openai_compat_api_key=os.getenv("OPENAI_COMPAT_API_KEY", "").strip(),
         openai_compat_model=os.getenv("OPENAI_COMPAT_MODEL", "").strip(),
@@ -1361,6 +1423,20 @@ def do_not_contact_from_file(path=None) -> list[str]:
     return ComplianceConfig(do_not_contact=raw).do_not_contact
 
 
+def hosted_mode_enabled() -> bool:
+    """True when this process is the hosted (Railway/Docker) dashboard/engine."""
+    return os.getenv("SELLBIRD_HOSTED", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def hosted_config_file() -> Path:
+    """Where hosted operator edits live: on the persistent volume.
+
+    A container's filesystem resets on redeploy, so company/product settings
+    saved from the dashboard must not go to ``/app/sellbird.local.yaml``.
+    """
+    return DATA_DIR / "sellbird.local.yaml"
+
+
 def _find_config_file() -> str:
     """Search for Sellbird's config.
 
@@ -1368,6 +1444,9 @@ def _find_config_file() -> str:
     carry a real product configuration (trained on an actual company) while
     the tracked ``sellbird.yaml`` stays an untrained template — nobody
     publishes their positioning, pricing, and prospect targeting by accident.
+
+    In hosted mode the local override lives in ``DATA_DIR`` so a redeploy does
+    not lose the settings entered in the dashboard.
     """
     # A home that names its config file uses exactly that one.
     from sellbird.workspace_home import current_home
@@ -1383,7 +1462,9 @@ def _find_config_file() -> str:
     # folder (SELLBIRD_HOME, a pipx install, Docker) reads its own config even
     # when started from a folder holding a sellbird.yaml.
     from sellbird.paths import HOME_ENV, is_checkout
-    if is_checkout(PROJECT_ROOT) and not os.environ.get(HOME_ENV, "").strip():
+    if hosted_mode_enabled():
+        candidates = [hosted_config_file()]
+    elif is_checkout(PROJECT_ROOT) and not os.environ.get(HOME_ENV, "").strip():
         candidates = [
             Path.cwd() / "sellbird.local.yaml",
             PROJECT_ROOT / "sellbird.local.yaml",
@@ -1396,6 +1477,12 @@ def _find_config_file() -> str:
     for path in candidates:
         if path.exists():
             return str(path)
+    if hosted_mode_enabled():
+        # The image always ships the tracked template; fall back to it until
+        # the operator saves a company from the dashboard.
+        template = PROJECT_ROOT / "sellbird.yaml"
+        if template.exists():
+            return str(template)
     raise ConfigFileNotFoundError(
         "sellbird.yaml not found in "
         + ", ".join(str(p.parent) for p in candidates)

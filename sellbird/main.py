@@ -597,12 +597,13 @@ async def heartbeat(stop_event: asyncio.Event | None = None):
 def _needs_setup() -> bool:
     """Check if Sellbird needs first-time setup."""
     from sellbird.paths import PROJECT_ROOT
-    from sellbird.config import _find_config_file, ConfigFileNotFoundError
+    from sellbird.config import (
+        _find_config_file, ConfigFileNotFoundError, hosted_mode_enabled,
+    )
 
-    env_file = PROJECT_ROOT / ".env"
-
-    # If .env doesn't exist, definitely needs setup
-    if not env_file.exists():
+    # Railway/container installs put secrets in service Variables; there is
+    # no local .env to write and no terminal to run the wizard in.
+    if not hosted_mode_enabled() and not (PROJECT_ROOT / ".env").exists():
         return True
 
     # sellbird.local.yaml wins over the tracked sellbird.yaml template, same
@@ -618,8 +619,8 @@ def _needs_setup() -> bool:
         config = yaml.safe_load(read_user_text(config_file))
         if not isinstance(config, dict):
             return True
-        company = (config.get("persona") or {}).get("company", "")
-        if company in ("Your Company", ""):
+        company = str((config.get("persona") or {}).get("company", "") or "").strip()
+        if company.lower() in ("your company", "your_agency_name", ""):
             return True
     except Exception:
         return True
