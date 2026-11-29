@@ -660,10 +660,14 @@ async def get_recommended():
 
 
 def _current_provider() -> str:
-    """Read channels.email.provider from the active config (best-effort)."""
+    """Read channels.email.provider from the active config (best-effort).
+
+    Uses the config loader so a Railway ``EMAIL_PROVIDER`` Variable is
+    reflected in the dashboard too, not just in the sending engine.
+    """
     try:
-        cfg = yaml.safe_load(read_user_text(_resolve_config_file())) or {}
-        return ((cfg.get("channels") or {}).get("email") or {}).get("provider", "instantly")
+        from sellbird.config import load_config
+        return load_config(str(_resolve_config_file())).channels.email.provider
     except Exception:
         return "instantly"
 

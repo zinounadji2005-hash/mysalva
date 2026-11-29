@@ -755,6 +755,7 @@ def test_matchmaking_env_overrides_are_applied(monkeypatch):
     from sellbird.config import load_config
 
     monkeypatch.setenv("BRAIN_PROVIDER", "openai_compat")
+    monkeypatch.setenv("EMAIL_PROVIDER", "smtp")
     monkeypatch.setenv("MATCHMAKING_ENABLED", "true")
     monkeypatch.setenv("MATCHMAKING_AUTONOMOUS", "true")
     monkeypatch.setenv("MATCHMAKING_DISCOVERY_INTERVAL_MINUTES", "5")  # clamped to 15
@@ -764,6 +765,7 @@ def test_matchmaking_env_overrides_are_applied(monkeypatch):
 
     cfg = load_config(str(PROJECT_ROOT / "sellbird.yaml"))
     assert cfg.brain.provider == "openai_compat"
+    assert cfg.channels.email.provider == "smtp"
     assert cfg.matchmaking.enabled is True
     assert cfg.matchmaking.autonomous is True
     assert cfg.matchmaking.discovery_interval_minutes == 15

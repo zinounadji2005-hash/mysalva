@@ -1082,6 +1082,17 @@ def load_config(config_path: str | None = None) -> SellbirdConfig:
         brain_data["provider"] = env_provider
         data = {**data, "brain": brain_data}
 
+    # The email provider cannot be changed from a hosted dashboard's .env
+    # pane, so a service Variable selects it without editing sellbird.yaml.
+    email_provider = _env_email_provider()
+    if email_provider:
+        channels_section = data.get("channels")
+        channels_data = dict(channels_section) if isinstance(channels_section, dict) else {}
+        email_data = dict(channels_data.get("email") or {})
+        email_data["provider"] = email_provider
+        channels_data["email"] = email_data
+        data = {**data, "channels": channels_data}
+
     # Railway has no editable YAML on a redeploy: operators opt in through
     # Variables instead. Only set keys whose variable is actually present.
     match_section = data.get("matchmaking")
@@ -1197,6 +1208,22 @@ def _env_float(name: str, default: float | None = None) -> float | None:
         return float(raw)
     except ValueError:
         return default
+
+
+def _env_email_provider() -> str:
+    """Select the mail provider from a service Variable, when present."""
+    allowed = ("gmail", "microsoft", "smtp", "instantly")
+    for name in ("EMAIL_PROVIDER", "CHANNELS_EMAIL_PROVIDER"):
+        raw = os.getenv(name, "").strip().lower()
+        if not raw:
+            continue
+        if raw not in allowed:
+            logger.warning(
+                "Ignoring %s=%r; expected one of %s", name, raw, ", ".join(allowed)
+            )
+            return ""
+        return raw
+    return ""
 
 
 def _safe_float_env(name: str, default: float) -> float:

@@ -26,6 +26,7 @@ do not repeat `python -m sellbird`.
    | `SELLBIRD_HOSTED` | `1` (enables hosted bind even if the start command is overridden) |
    | `PUBLIC_DASHBOARD_HOST` | your Railway public hostname, without `https://` or a port |
    | `BRAIN_PROVIDER` | `openai_compat` (never Claude/Codex on a headless box) |
+   | `EMAIL_PROVIDER` | `smtp` for Zoho/any SMTP+IMAP mailbox (or `gmail` / `microsoft`) |
    | `OPENAI_COMPAT_PROVIDERS` | JSON fallback chain, one line (see below) |
    | `TELEGRAM_BOT_TOKEN` | bot token for the human match handoff |
    | `TELEGRAM_CHAT_ID` | private chat that receives handoffs |
