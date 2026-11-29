@@ -22,7 +22,8 @@ The Dockerfile already defines `ENTRYPOINT ["python", "-m", "sellbird"]`, so
    |---|---|
    | `DATA_DIR` | `/data` |
    | `SELLBIRD_HOME` | `/app` (already set in the image) |
-   | `PUBLIC_DASHBOARD_HOST` | your Railway public hostname, without `https://` |
+   | `SELLBIRD_HOSTED` | `1` (enables hosted bind even if the start command is overridden) |
+   | `PUBLIC_DASHBOARD_HOST` | your Railway public hostname, without `https://` or a port |
    | `TELEGRAM_BOT_TOKEN` | bot token for the human match handoff |
    | `TELEGRAM_CHAT_ID` | private chat that receives handoffs |
    | `OPENAI_COMPAT_BASE_URL` | e.g. `https://api.openai.com/v1` |

@@ -603,7 +603,7 @@ def test_dashboard_stays_loopback_only_unless_hosted_is_opted_in(monkeypatch):
 
     monkeypatch.setenv("PUBLIC_DASHBOARD_HOST", "sellbird.example")
     url = dashboard.dashboard_url("0.0.0.0", port=8080, hosted=True)
-    assert url.startswith("https://sellbird.example:8080/#token=")
+    assert url.startswith("https://sellbird.example/#token=")
 
 
 def test_dashboard_cli_uses_port_env_only_in_hosted_mode(monkeypatch):
@@ -621,6 +621,20 @@ def test_dashboard_cli_uses_port_env_only_in_hosted_mode(monkeypatch):
     seen.clear()
     cli.cmd_dashboard(Namespace(host="127.0.0.1", port=5555, hosted=False, url=False))
     assert seen == {"host": "127.0.0.1", "port": 5555, "hosted": False}
+
+
+def test_dashboard_hosted_can_be_opted_in_by_env(monkeypatch):
+    from argparse import Namespace
+
+    from sellbird import cli, dashboard
+
+    seen: dict = {}
+    monkeypatch.setenv("PORT", "8123")
+    monkeypatch.setenv("SELLBIRD_HOSTED", "1")
+    monkeypatch.setattr(dashboard, "start_dashboard", lambda **kwargs: seen.update(kwargs))
+
+    cli.cmd_dashboard(Namespace(host="127.0.0.1", port=5555, hosted=False, url=False))
+    assert seen == {"host": "0.0.0.0", "port": 8123, "hosted": True}
 
 
 @pytest.mark.parametrize(

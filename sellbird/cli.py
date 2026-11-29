@@ -203,7 +203,8 @@ def cmd_dashboard(args):
     from sellbird.dashboard import DashboardSetupError, dashboard_url, start_dashboard
     from sellbird.dashboard_auth import TokenError
 
-    hosted = bool(getattr(args, "hosted", False))
+    hosted = bool(getattr(args, "hosted", False)) or os.getenv(
+        "SELLBIRD_HOSTED", "").strip().lower() in ("1", "true", "yes")
     host, port = args.host, args.port
     if hosted:
         if host == "127.0.0.1":

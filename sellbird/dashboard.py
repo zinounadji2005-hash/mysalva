@@ -4709,10 +4709,14 @@ def dashboard_url(host: str = "127.0.0.1", port: int = 5555, hosted: bool = Fals
             name = f"[{name}]"
     except ValueError:
         pass
+    public_host = os.getenv("PUBLIC_DASHBOARD_HOST", "").strip() if hosted else ""
     if hosted and name in ("0.0.0.0", "::"):
-        name = os.getenv("PUBLIC_DASHBOARD_HOST", "") or "localhost"
+        name = public_host or "localhost"
+    # A public hostname already reaches the proxy on 443; appending the
+    # container port would produce an unreachable https://host:8080 link.
+    authority = name if public_host else f"{name}:{port}"
     scheme = "https" if hosted else "http"
-    return f"{scheme}://{name}:{port}/#token={token_store.get()}"
+    return f"{scheme}://{authority}/#token={token_store.get()}"
 
 
 # Which dashboard answers on this port: a random id per process, never the
