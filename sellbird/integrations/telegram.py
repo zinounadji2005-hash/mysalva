@@ -34,7 +34,7 @@ class TelegramResult:
 # most once. A failed send leaves telegram_notified_at empty, so the operator
 # (or the next explicit retry) can still deliver it without creating a second
 # alert for a deal Telegram already accepted.
-NOTIFIABLE_MATCH_STATUSES = frozenset({"READY_FOR_REVIEW_AND_SIGNING", "paused"})
+NOTIFIABLE_MATCH_STATUSES = frozenset({"READY_FOR_REVIEW_AND_SIGNING"})
 
 
 def can_notify_match(match: DealMatch) -> bool:

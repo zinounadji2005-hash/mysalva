@@ -357,7 +357,7 @@ def test_telegram_handoff_eligibility_is_centralized():
     assert not can_notify_match(deal)
     assert not can_notify_match(DealMatch(status="approved"))
     assert not can_notify_match(DealMatch(status="rejected"))
-    assert can_notify_match(DealMatch(status="paused"))
+    assert not can_notify_match(DealMatch(status="paused"))
 
 
 def test_cli_dry_run_preview_shows_the_handoff_without_an_api_call(

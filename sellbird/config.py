@@ -949,6 +949,13 @@ class MatchmakingConfig(BaseModel):
     min_creators_per_match: int = Field(default=1, ge=1, le=5)
     max_creators_per_match: int = Field(default=5, ge=1, le=10)
     auto_pause_matched_deal: bool = True
+    # Matchmaking-only autonomy: outreach on both sides is sent without
+    # per-email human approval, but every silent safety (DNC, quiet hours,
+    # warmup, daily caps, pre-send gate, bounce kill-switch, opt-out,
+    # stop-on-reply, dedup) still applies. The only human gate is
+    # READY_FOR_REVIEW_AND_SIGNING. The outbox is still kept as a silent
+    # audit trail; the global approval switch is untouched.
+    autopilot_outreach: bool = True
 
 
 class SellbirdConfig(BaseModel):

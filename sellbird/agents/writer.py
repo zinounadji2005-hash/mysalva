@@ -493,6 +493,15 @@ class Writer:
         require_approval = getattr(
             self.config.channels.email, "require_approval", True
         )
+        # Matchmaking-only autonomy: brand/creator outreach is sent without
+        # per-email approval, but silent safety (DNC, quiet hours, warmup,
+        # caps, pre-send gate, bounce kill-switch, opt-out, stop-on-reply,
+        # dedup) is unchanged and the global approval switch is untouched.
+        # The only human gate is READY_FOR_REVIEW_AND_SIGNING.
+        mm = getattr(self.config, "matchmaking", None)
+        if (self.outreach_side in ("brand", "creator") and mm is not None
+                and getattr(mm, "autopilot_outreach", False)):
+            require_approval = False
         status = "pending_review" if require_approval else "approved"
         now = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
         provider = self.config.channels.email.provider
