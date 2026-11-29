@@ -627,6 +627,7 @@ const SCREENS = {
   company:       {place: 'setup', parent: 'setup'},
   inboxes:       {place: 'setup', parent: 'setup'},
   settings:      {place: 'setup', parent: 'setup'},
+  hosted:        {place: 'setup', parent: 'setup'},
   controls:      {place: 'setup', parent: 'setup'},
   activity:      {place: 'setup', parent: 'setup'},
   events:        {place: 'setup', parent: 'setup'},
@@ -814,6 +815,7 @@ function loadCurrentTab() {
     case 'inboxes': loadInboxes(); break;
     case 'usage': loadUsage(); break;
     case 'settings': loadSettings(); loadSendingModeCard(); break;
+    case 'hosted': loadHosted(); break;
     case 'company': loadCompany(); break;
     case 'controls': loadSellbirdStatus(); loadLogs(); break;
   }
@@ -1846,6 +1848,95 @@ function saveCloudflare() {
   const token = document.getElementById('cf-api-token').value.trim();
   if (token) payload.CLOUDFLARE_API_TOKEN = token;
   saveEnv(payload, 'Cloudflare credentials saved.');
+}
+
+// ── Hosted variables: everything that used to be a Railway service Variable ──
+
+const HOSTED_GROUPS = [
+  {title: 'Engine and access', hint: 'Saved on the mounted volume', fields: [
+    {key: 'EMAIL_PROVIDER', id: 'hv-email-provider', label: 'EMAIL_PROVIDER', ph: 'smtp', help: 'gmail, microsoft, smtp or instantly'},
+    {key: 'PUBLIC_DASHBOARD_HOST', id: 'hv-public-host', label: 'PUBLIC_DASHBOARD_HOST', ph: 'mysalva-production.up.railway.app', help: 'Hostname only: no https:// and no port.'},
+    {key: 'SELLBIRD_AUTOSTART', id: 'hv-autostart', label: 'SELLBIRD_AUTOSTART', ph: '1', help: '1 or 0. Leave empty to let the matchmaking switches decide.'},
+  ]},
+  {title: 'Brain', hint: 'Ordered fallback chain', fields: [
+    {key: 'BRAIN_PROVIDER', id: 'hv-brain', label: 'BRAIN_PROVIDER', ph: 'openai_compat'},
+    {key: 'OPENAI_COMPAT_TIMEOUT', id: 'hv-timeout', label: 'OPENAI_COMPAT_TIMEOUT', ph: '60'},
+    {key: 'OPENAI_COMPAT_MIN_INTERVAL', id: 'hv-interval', label: 'OPENAI_COMPAT_MIN_INTERVAL', ph: '1'},
+    {key: 'OPENAI_COMPAT_PROVIDERS', id: 'hv-compat', label: 'OPENAI_COMPAT_PROVIDERS', secret: true, area: true,
+     ph: '[{"name":"agentrouter","base_url":"https://agentrouter.org/v1","api_key":"...","model":"gpt-5.6-sol"}]',
+     help: 'JSON list, highest priority first. Leave empty to keep the saved chain.'},
+  ]},
+  {title: 'Email and verification', fields: [
+    {key: 'SMTP_HOST', id: 'hv-smtp-host', label: 'SMTP_HOST', ph: 'smtp.example.com'},
+    {key: 'SMTP_PORT', id: 'hv-smtp-port', label: 'SMTP_PORT', ph: '587'},
+    {key: 'SMTP_USERNAME', id: 'hv-smtp-user', label: 'SMTP_USERNAME', ph: 'you@example.com'},
+    {key: 'SMTP_PASSWORD', id: 'hv-smtp-pass', label: 'SMTP_PASSWORD', secret: true, password: true},
+    {key: 'IMAP_HOST', id: 'hv-imap-host', label: 'IMAP_HOST', ph: 'Same as SMTP host'},
+    {key: 'IMAP_PORT', id: 'hv-imap-port', label: 'IMAP_PORT', ph: '993'},
+    {key: 'IMAP_USERNAME', id: 'hv-imap-user', label: 'IMAP_USERNAME', ph: 'Same as SMTP username'},
+    {key: 'IMAP_PASSWORD', id: 'hv-imap-pass', label: 'IMAP_PASSWORD', secret: true, password: true},
+    {key: 'REOON_API_KEY', id: 'hv-reoon', label: 'REOON_API_KEY', secret: true, password: true},
+  ]},
+  {title: 'Telegram and discovery', fields: [
+    {key: 'TELEGRAM_BOT_TOKEN', id: 'hv-telegram-token', label: 'TELEGRAM_BOT_TOKEN', secret: true, password: true},
+    {key: 'TELEGRAM_CHAT_ID', id: 'hv-telegram-chat', label: 'TELEGRAM_CHAT_ID', ph: '-1000000000000'},
+    {key: 'YOUTUBE_API_KEY', id: 'hv-youtube', label: 'YOUTUBE_API_KEY', secret: true, password: true},
+    {key: 'TINYFISH_API_KEY', id: 'hv-tinyfish', label: 'TINYFISH_API_KEY', secret: true, password: true},
+    {key: 'SERPER_API_KEY', id: 'hv-serper', label: 'SERPER_API_KEY', secret: true, password: true},
+  ]},
+  {title: 'Deal matching', hint: 'Autonomous only after a dry run', fields: [
+    {key: 'MATCHMAKING_ENABLED', id: 'hv-mm-enabled', label: 'MATCHMAKING_ENABLED', ph: 'true'},
+    {key: 'MATCHMAKING_AUTONOMOUS', id: 'hv-mm-autonomous', label: 'MATCHMAKING_AUTONOMOUS', ph: 'false',
+     help: 'Turn this on only after the dry run succeeds.'},
+    {key: 'MATCHMAKING_AGENCY_MARGIN_PCT', id: 'hv-mm-margin', label: 'MATCHMAKING_AGENCY_MARGIN_PCT', ph: '25'},
+    {key: 'MATCHMAKING_DISCOVERY_INTERVAL_MINUTES', id: 'hv-mm-interval', label: 'MATCHMAKING_DISCOVERY_INTERVAL_MINUTES', ph: '240'},
+    {key: 'MATCHMAKING_DISCOVERY_LIMIT', id: 'hv-mm-limit', label: 'MATCHMAKING_DISCOVERY_LIMIT', ph: '8'},
+    {key: 'MATCHMAKING_MIN_MATCH_SCORE', id: 'hv-mm-score', label: 'MATCHMAKING_MIN_MATCH_SCORE', ph: '65'},
+  ]},
+];
+
+async function loadHosted() {
+  const el = document.getElementById('hosted-body');
+  if (!el) return;
+  const d = await api('/api/settings/hosted');
+  if (!d) { el.innerHTML = offlineState(); return; }
+  const fieldHtml = f => {
+    const isSet = !!f.secret && !!d[f.key + '_set'];
+    const ph = isSet ? 'Saved. Enter a new value to change it.' : (f.ph || '');
+    const value = f.secret ? '' : escHtml(d[f.key] || '');
+    const input = f.area
+      ? '<textarea class="form-input" id="' + f.id + '" rows="4" placeholder="' + escHtml(ph) + '">' + value + '</textarea>'
+      : '<input type="' + (f.password ? 'password' : 'text') + '" class="form-input" id="' + f.id +
+        '" value="' + value + '" placeholder="' + escHtml(ph) + '" autocomplete="off">';
+    const tag = f.secret ? ' <span class="email-tag ' + (isSet ? 'verified' : 'guess') + '">' +
+      (isSet ? 'set' : 'not set') + '</span>' : '';
+    return '<div class="form-group"><label class="form-label" for="' + f.id + '">' + escHtml(f.key) + tag +
+      '</label>' + input + (f.help ? '<p class="hint">' + escHtml(f.help) + '</p>' : '') + '</div>';
+  };
+  el.innerHTML = HOSTED_GROUPS.map(g =>
+    '<div class="subhead">' + escHtml(g.title) + (g.hint ? ' <span class="hint">' + escHtml(g.hint) + '</span>' : '') + '</div>' +
+    '<div class="card"><div class="form-row">' + g.fields.map(fieldHtml).join('') + '</div></div>').join('') +
+    '<div class="card"><p class="desc">Stored in <code>' + escHtml(d.env_file) + '</code>. ' +
+    (d.hosted ? 'This file is on the mounted volume, so a redeploy keeps your keys.' :
+      'This file is local to this machine.') +
+    ' Stop and start the engine under Set up, Engine after saving.</p>' +
+    '<button class="btn btn-primary" onclick="saveHosted()">Save variables</button></div>';
+}
+
+async function saveHosted() {
+  const payload = {};
+  for (const g of HOSTED_GROUPS) for (const f of g.fields) {
+    const el = document.getElementById(f.id);
+    if (!el) continue;
+    const value = el.value.trim();
+    if (f.secret && !value) continue;  // an empty secret means "keep the saved one"
+    payload[f.key] = value;
+  }
+  const data = await api('/api/settings/hosted', {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
+  });
+  if (data && data.success) { showToast(data.message || 'Variables saved.', 'success'); loadHosted(); }
+  else showToast((data && data.message) || 'Save failed.', 'error');
 }
 
 async function testInstantly() {
@@ -4396,6 +4487,7 @@ function setupHtml(st, engine, mode, setup) {
       row('controls', 'Engine', 'Start and stop the loop that finds, writes and sends, and read its log',
           engine ? (running ? 'Running' : 'Stopped') : '', running ? 'good' : '') +
       row('events', 'Events and webhooks', 'Send every reply, new lead, booking and stage change to the tools you already use', '', '') +
+      row('hosted', 'Hosted variables', 'Provider keys, brain, discovery and deal switches saved on this service\'s volume', '', '') +
       row('activity', 'Activity', 'Every action 0XLOG SALVA took, newest first', '', '') +
       row('help', 'Help', 'How it works, where files live, and fixes for the usual problems', '', '') +
       '<div class="row"><div class="grow"><p class="t">Appearance</p><p class="s">Match your computer, or pick light or dark</p></div>' +
@@ -4414,7 +4506,7 @@ function setupHtml(st, engine, mode, setup) {
 }
 
 const SETUP_ICONS = {company: 'company', campaigns: 'campaigns', signals: 'signals', discover: 'discover', leads: 'inboxes', mentionsetup: 'message',
-                     inboxes: 'inboxes', settings: 'settings', controls: 'controls', activity: 'activity', help: 'help',
+                     inboxes: 'inboxes', settings: 'settings', hosted: 'settings', controls: 'controls', activity: 'activity', help: 'help',
                      events: 'arrow', suite: 'sparkle', texting: 'message', records: 'check', neveremail: 'flag',
                      limits: 'alert', agent: 'sparkle'};
 

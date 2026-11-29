@@ -17,13 +17,14 @@ do not repeat `python -m sellbird`.
 1. Push this repository to GitHub and create a Railway service from it.
    Railway detects `Dockerfile` and `railway.json`; no `railway.toml` is needed.
 2. Add a **volume** to the service and mount it at `/data`.
-3. Set these variables in the Railway dashboard (never in the repo):
+3. Set the three **bootstrap** variables first; the rest can be entered from
+   inside the dashboard under **Set up → Hosted variables** (never in the repo):
 
    | Variable | Value |
    |---|---|
    | `DATA_DIR` | `/data` |
    | `SELLBIRD_HOME` | `/app` (already set in the image) |
-   | `SELLBIRD_HOSTED` | `1` (enables hosted bind even if the start command is overridden) |
+   | `SELLBIRD_HOSTED` | `1` (required before the dashboard can save to the volume) |
    | `PUBLIC_DASHBOARD_HOST` | your Railway public hostname, without `https://` or a port |
    | `BRAIN_PROVIDER` | `openai_compat` (never Claude/Codex on a headless box) |
    | `EMAIL_PROVIDER` | `smtp` for Zoho/any SMTP+IMAP mailbox (or `gmail` / `microsoft`) |
@@ -34,6 +35,13 @@ do not repeat `python -m sellbird`.
    | `MATCHMAKING_AUTONOMOUS` | `true` only after the dry run succeeds |
    | `MATCHMAKING_AGENCY_MARGIN_PCT` | `25` (or 20–30) |
    | `SELLBIRD_AUTOSTART` | `1` to start the heartbeat when the dashboard boots |
+
+   The dashboard's **Hosted variables** screen writes to `/data/.env` on the
+   mounted volume, so those values survive a redeploy. Secrets are never
+   echoed back: an empty secret field means "keep what is saved". Stop and
+   start the engine after saving. `DATA_DIR`, `SELLBIRD_HOSTED` and Railway's
+   own `PORT` must stay as service Variables because the app needs them
+   before it can read that file.
 
    Add only the mail/discovery keys you actually use (see `.env.example`).
    Railway injects `PORT`; do not hard-code it. Legacy

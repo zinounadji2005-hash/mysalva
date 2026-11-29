@@ -44,6 +44,17 @@ def test_every_old_tab_is_still_a_screen_inside_one_of_the_seven_places():
         assert f'<div id="{screen}" class="section' in html, screen
 
 
+def test_hosted_variables_is_a_setup_screen():
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    src = (WEB / "app.js").read_text(encoding="utf-8")
+    assert '<div id="hosted" class="section' in html
+    assert _screens().get("hosted") == "setup"
+    assert "async function loadHosted()" in src
+    assert "async function saveHosted()" in src
+    assert "/api/settings/hosted" in src
+    assert "row('hosted'," in src
+
+
 def test_the_logo_is_the_signature_file_not_typed_text(client):
     html = client.get("/").text
     assert "<span>sellbird</span>" not in html

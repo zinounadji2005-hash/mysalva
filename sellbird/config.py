@@ -23,6 +23,11 @@ from sellbird.paths import DATA_DIR, PROJECT_ROOT
 logger = logging.getLogger("sellbird.config")
 
 
+def hosted_mode_enabled() -> bool:
+    """True when this process is the hosted (Railway/Docker) dashboard/engine."""
+    return os.getenv("SELLBIRD_HOSTED", "").strip().lower() in ("1", "true", "yes", "on")
+
+
 class ConfigError(Exception):
     """Raised when Sellbird's configuration is missing or invalid."""
 
@@ -1237,9 +1242,25 @@ def _safe_float_env(name: str, default: float) -> float:
         return default
 
 
+def env_file_path() -> Path:
+    """Where credentials live: the mounted volume on a hosted install.
+
+    Railway Variables bootstrap the container (DATA_DIR, SELLBIRD_HOSTED,
+    PORT); everything entered in the dashboard lives here so a redeploy does
+    not wipe it. The hosted file is authoritative for the keys it contains.
+    """
+    return (DATA_DIR if hosted_mode_enabled() else PROJECT_ROOT) / ".env"
+
+
+# Load once at import so every os.getenv below — and callers that only call
+# load_config() — sees variables saved from the dashboard. Locally this never
+# overrides a value the user already exported in their shell.
+load_dotenv(str(env_file_path()), override=hosted_mode_enabled())
+
+
 def load_env() -> EnvConfig:
     """Load environment variables from .env file."""
-    load_dotenv()
+    load_dotenv(str(env_file_path()), override=hosted_mode_enabled())
     env = EnvConfig(
         instantly_api_key=os.getenv("INSTANTLY_API_KEY", "").strip(),
         openai_compat_providers=os.getenv("OPENAI_COMPAT_PROVIDERS", "").strip(),
@@ -1448,11 +1469,6 @@ def do_not_contact_from_file(path=None) -> list[str]:
     section = data.get("compliance") if isinstance(data, dict) else None
     raw = section.get("do_not_contact") if isinstance(section, dict) else None
     return ComplianceConfig(do_not_contact=raw).do_not_contact
-
-
-def hosted_mode_enabled() -> bool:
-    """True when this process is the hosted (Railway/Docker) dashboard/engine."""
-    return os.getenv("SELLBIRD_HOSTED", "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def hosted_config_file() -> Path:

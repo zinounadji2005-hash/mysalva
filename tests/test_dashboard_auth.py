@@ -376,6 +376,56 @@ def test_imap_and_microsoft_settings_round_trip(authed):
     assert data["m365_authorized"] in (True, False)
 
 
+def test_hosted_variables_round_trip_without_echoing_secrets(authed, monkeypatch):
+    # _write_env_file applies values to os.environ; let monkeypatch restore them.
+    for key in ("EMAIL_PROVIDER", "BRAIN_PROVIDER", "MATCHMAKING_ENABLED",
+                "MATCHMAKING_AUTONOMOUS", "TELEGRAM_BOT_TOKEN", "OPENAI_COMPAT_PROVIDERS"):
+        monkeypatch.setenv(key, os.environ.get(key, ""))
+    r = authed.post("/api/settings/hosted", json={
+        "EMAIL_PROVIDER": "smtp", "BRAIN_PROVIDER": "openai_compat",
+        "MATCHMAKING_ENABLED": "true", "MATCHMAKING_AUTONOMOUS": "false",
+        "TELEGRAM_BOT_TOKEN": "tok-1234567890",
+        "OPENAI_COMPAT_PROVIDERS": '[{"name":"agentrouter","api_key":"secret-xyz"}]',
+        "NOT_ALLOWED": "x"})
+    assert r.json()["success"], r.text
+    data = authed.get("/api/settings/hosted").json()
+    assert data["EMAIL_PROVIDER"] == "smtp" and data["BRAIN_PROVIDER"] == "openai_compat"
+    assert data["MATCHMAKING_ENABLED"] == "true" and data["MATCHMAKING_AUTONOMOUS"] == "false"
+    assert data["TELEGRAM_BOT_TOKEN_set"] is True
+    assert data["OPENAI_COMPAT_PROVIDERS_set"] is True
+    dumped = json.dumps(data)
+    assert "tok-1234567890" not in dumped and "secret-xyz" not in dumped
+    text = dash.ENV_FILE.read_text()
+    assert "NOT_ALLOWED" not in text and "TELEGRAM_BOT_TOKEN=tok-1234567890" in text
+
+
+def test_hosted_variables_validate_numbers_and_booleans(authed, monkeypatch):
+    for key in ("MATCHMAKING_AGENCY_MARGIN_PCT", "MATCHMAKING_ENABLED"):
+        monkeypatch.setenv(key, os.environ.get(key, ""))
+    assert authed.post("/api/settings/hosted",
+                       json={"MATCHMAKING_AGENCY_MARGIN_PCT": "150"}).status_code == 400
+    assert authed.post("/api/settings/hosted",
+                       json={"OPENAI_COMPAT_TIMEOUT": "soon"}).status_code == 400
+    assert authed.post("/api/settings/hosted",
+                       json={"MATCHMAKING_ENABLED": "maybe"}).status_code == 400
+    r = authed.post("/api/settings/hosted", json={"MATCHMAKING_AGENCY_MARGIN_PCT": "25",
+                                                 "MATCHMAKING_ENABLED": "yes"})
+    assert r.json()["success"]
+    data = authed.get("/api/settings/hosted").json()
+    assert data["MATCHMAKING_AGENCY_MARGIN_PCT"] == "25"
+    assert data["MATCHMAKING_ENABLED"] == "true"
+
+
+def test_hosted_variables_cannot_inject_extra_env_lines(authed, monkeypatch):
+    monkeypatch.setenv("PUBLIC_DASHBOARD_HOST", os.environ.get("PUBLIC_DASHBOARD_HOST", ""))
+    r = authed.post("/api/settings/hosted",
+                    json={"PUBLIC_DASHBOARD_HOST": "good.example\nEVIL=1"})
+    assert r.json()["success"]
+    text = dash.ENV_FILE.read_text()
+    assert not any(line.startswith("EVIL=") for line in text.splitlines())
+    assert "PUBLIC_DASHBOARD_HOST=good.example EVIL=1" in text
+
+
 def test_a_port_sellbird_cannot_parse_is_refused(authed):
     r = authed.post("/api/settings/env", json={"IMAP_PORT": "993 SSL"})
     assert r.status_code == 400 and not dash.ENV_FILE.exists()

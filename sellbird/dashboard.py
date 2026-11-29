@@ -41,7 +41,16 @@ from sellbird.pidfile import LOCK_FILE, loop_lock_held, pid_alive  # noqa: E402
 from sellbird.textio import read_user_text  # noqa: E402
 from sellbird.workspace_home import NotOnHosted, require_self_hosted, use_home  # noqa: E402
 DB_PATH = DATA_DIR / "sellbird.db"
-ENV_FILE = PROJECT_ROOT / ".env"
+
+
+def _hosted_mode() -> bool:
+    """Railway injects this once; the rest of the setup lives in the volume."""
+    return os.getenv("SELLBIRD_HOSTED", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+# On a hosted install .env must survive a container redeploy, so it sits next
+# to the database on the mounted volume instead of inside the image.
+ENV_FILE = (DATA_DIR if _hosted_mode() else PROJECT_ROOT) / ".env"
 CONFIG_FILE = PROJECT_ROOT / "sellbird.yaml"
 PID_FILE = DATA_DIR / "sellbird.pid"
 LOG_FILE = DATA_DIR / "sellbird.log"
@@ -771,6 +780,100 @@ async def save_env_settings(request: Request):
                 if key in updates:
                     os.environ[key] = updates[key]
     return {"success": True}
+
+
+# ── Hosted variables ──
+# Everything an operator used to set in Railway's Variables pane, editable
+# here and persisted on the mounted volume. Secrets are presence-only in the
+# API; an empty secret field in the UI means "keep the saved one".
+
+HOSTED_SECRET_KEYS = (
+    "GMAIL_CLIENT_SECRET", "SMTP_PASSWORD", "IMAP_PASSWORD", "REOON_API_KEY",
+    "TELEGRAM_BOT_TOKEN", "YOUTUBE_API_KEY", "TINYFISH_API_KEY",
+    "SERPER_API_KEY", "OPENAI_COMPAT_PROVIDERS",
+)
+HOSTED_TEXT_KEYS = (
+    "EMAIL_PROVIDER", "PUBLIC_DASHBOARD_HOST", "SELLBIRD_AUTOSTART",
+    "BRAIN_PROVIDER", "OPENAI_COMPAT_TIMEOUT", "OPENAI_COMPAT_MIN_INTERVAL",
+    "GMAIL_CLIENT_ID", "SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME",
+    "IMAP_HOST", "IMAP_PORT", "IMAP_USERNAME", "TELEGRAM_CHAT_ID",
+    "MATCHMAKING_ENABLED", "MATCHMAKING_AUTONOMOUS",
+    "MATCHMAKING_AGENCY_MARGIN_PCT", "MATCHMAKING_DISCOVERY_INTERVAL_MINUTES",
+    "MATCHMAKING_DISCOVERY_LIMIT", "MATCHMAKING_MIN_MATCH_SCORE",
+)
+HOSTED_ALL_KEYS = HOSTED_SECRET_KEYS + HOSTED_TEXT_KEYS
+HOSTED_NUMBER_KEYS = {
+    "SMTP_PORT", "IMAP_PORT", "OPENAI_COMPAT_TIMEOUT", "OPENAI_COMPAT_MIN_INTERVAL",
+    "MATCHMAKING_AGENCY_MARGIN_PCT", "MATCHMAKING_DISCOVERY_INTERVAL_MINUTES",
+    "MATCHMAKING_DISCOVERY_LIMIT", "MATCHMAKING_MIN_MATCH_SCORE",
+}
+HOSTED_BOOL_KEYS = {"MATCHMAKING_ENABLED", "MATCHMAKING_AUTONOMOUS", "SELLBIRD_AUTOSTART"}
+
+
+@app.get("/api/settings/hosted")
+async def get_hosted_settings():
+    """Hosted variables: values for plain settings, presence flags for secrets."""
+    stored = _read_env_file()
+
+    def value(key: str) -> str:
+        return (stored.get(key) or os.getenv(key, "") or "").strip()
+
+    result = {"env_file": str(ENV_FILE), "hosted": _hosted_mode()}
+    for key in HOSTED_TEXT_KEYS:
+        result[key] = value(key)
+    for key in HOSTED_SECRET_KEYS:
+        result[key + "_set"] = bool(value(key))
+    return result
+
+
+@app.post("/api/settings/hosted")
+async def save_hosted_settings(request: Request):
+    """Save hosted variables to the persistent .env and apply them now."""
+    try:
+        data = await request.json()
+    except Exception:
+        return JSONResponse({"success": False, "message": "Invalid request body."}, status_code=400)
+    if not isinstance(data, dict):
+        return JSONResponse({"success": False, "message": "Invalid request body."}, status_code=400)
+    updates = {}
+    for key in HOSTED_ALL_KEYS:
+        if key not in data or data[key] is None:
+            continue
+        raw = data[key]
+        if isinstance(raw, bool) or not isinstance(raw, (str, int, float)):
+            return JSONResponse({"success": False, "message": f"{key} must be text."}, status_code=400)
+        value = str(raw).strip()
+        if len(value) > 16384 or "\x00" in value:
+            return JSONResponse({"success": False, "message": f"{key} is invalid."}, status_code=400)
+        if key in HOSTED_BOOL_KEYS and value:
+            if value.lower() not in ("true", "false", "1", "0", "yes", "no", "on", "off"):
+                return JSONResponse({"success": False, "message": f"{key} must be true or false."},
+                                    status_code=400)
+            value = "true" if value.lower() in ("true", "1", "yes", "on") else "false"
+        if key in HOSTED_NUMBER_KEYS and value:
+            try:
+                number = float(value)
+            except ValueError:
+                return JSONResponse({"success": False, "message": f"{key} must be a number."},
+                                    status_code=400)
+            if number < 0:
+                return JSONResponse({"success": False, "message": f"{key} can't be negative."},
+                                    status_code=400)
+            if key == "MATCHMAKING_AGENCY_MARGIN_PCT" and number > 100:
+                return JSONResponse({"success": False, "message": "Agency margin must be 0-100."},
+                                    status_code=400)
+        # One line per key: a crafted value can never inject extra entries.
+        updates[key] = value.replace("\n", " ").replace("\r", " ").strip()
+    if not updates:
+        return {"success": True}
+    async with _env_lock:
+        try:
+            _write_env_file(updates)
+        except Exception as e:
+            logger.warning("Failed to write hosted .env: %s", e)
+            return {"success": False, "message": "Could not save variables. Is the volume writable?"}
+    return {"success": True,
+            "message": "Saved. Stop and start the engine to apply the changes."}
 
 
 @app.post("/api/trulyinbox/connect")
