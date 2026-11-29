@@ -62,7 +62,7 @@ def _resolve_config_file() -> Path:
 
 # No /docs, /redoc or /openapi.json: the API is for this UI only, and every
 # route except the static shell needs the token (see dashboard_auth).
-app = FastAPI(title="Sellbird Dashboard", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="0XLOG SALVA Dashboard", docs_url=None, redoc_url=None, openapi_url=None)
 token_store = auth.TokenStore(TOKEN_FILE)
 agent_token_store = auth.TokenStore(AGENT_TOKEN_FILE)
 # Sign-in codes for the agent's browser pane, and the sessions they open.
@@ -1293,6 +1293,45 @@ async def get_sellbird_logs():
         return {"lines": []}
 
 
+@app.get("/api/matchmaking/summary")
+async def get_matchmaking_summary():
+    """The dual-sided brand/creator engine as the dashboard sees it.
+
+    Read-only: this never discovers, writes, sends, or creates a deal. It just
+    reports what the heartbeat has remembered and which deals need a human.
+    """
+    state = _state()
+    await state.init_db()
+    summary = await state.get_matchmaking_summary()
+    brands = await state.list_brands(limit=8)
+    creators = await state.list_creators(limit=8)
+    matches = await state.list_matches(limit=8)
+
+    enabled = autonomous = False
+    margin = 25.0
+    try:
+        from sellbird.config import load_config
+        mm = load_config().matchmaking
+        enabled = bool(getattr(mm, "enabled", False))
+        autonomous = bool(getattr(mm, "autonomous", False))
+        margin = float(getattr(mm, "agency_margin_pct", 25.0))
+    except Exception:
+        pass
+
+    def dump(items):
+        return [item.model_dump(mode="json") for item in items]
+
+    return {
+        "enabled": enabled,
+        "autonomous": autonomous,
+        "agency_margin_pct": margin,
+        "summary": summary,
+        "brands": dump(brands),
+        "creators": dump(creators),
+        "matches": dump(matches),
+    }
+
+
 # ── Pipeline Data (existing endpoints) ──
 
 
@@ -1358,11 +1397,12 @@ async def get_stats():
         # get_usage_today use date.today()); SQLite's date('now') is UTC and
         # can select a different day's counts on either side of UTC midnight.
         usage = await query_db(
-            "SELECT claude_calls, codex_calls FROM usage_log WHERE date = ?",
+            "SELECT claude_calls, codex_calls, openai_compat_calls FROM usage_log WHERE date = ?",
             (date.today().isoformat(),),
         )
         usage_today = (usage[0]["claude_calls"] or 0) if usage else 0
         codex_today = (usage[0]["codex_calls"] or 0) if usage else 0
+        compat_today = (usage[0]["openai_compat_calls"] or 0) if usage else 0
 
         return {
             "prospects": {"total": prospect_total, "by_status": prospect_map},
@@ -1372,6 +1412,7 @@ async def get_stats():
             "actions_total": action_count,
             "claude_calls_today": usage_today,
             "codex_calls_today": codex_today,
+            "openai_compat_calls_today": compat_today,
             "brain_provider": _active_provider(),
             "brain_status": await _brain_status(),
         }

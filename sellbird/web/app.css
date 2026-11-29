@@ -196,9 +196,10 @@ svg.icon { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: no
   min-width: 0;
 }
 .brandbtn {
-  display: inline-flex; align-items: center; min-height: 44px; flex: none;
+  display: inline-flex; align-items: center; gap: 10px; min-height: 44px; flex: none;
   color: var(--fg); text-decoration: none; border-radius: 8px;
 }
+.brandname { font: 620 13px/1 var(--sans); letter-spacing: .06em; white-space: nowrap; }
 /* The real signature file, drawn as a mask so it takes the text colour. */
 .logo {
   display: block; height: 22px; aspect-ratio: 136.161 / 32; background: currentColor;
@@ -1494,7 +1495,7 @@ body { font-size: 14px; line-height: 20px; background: var(--paper); }
 .agentchip.off .dot-live { background: var(--bad-solid); box-shadow: 0 0 0 3px var(--bad-bg); }
 @media (hover: hover) { .agentchip:hover { background: var(--hover); } }
 @media (prefers-reduced-motion: no-preference) { .agentchip:active { scale: .96; } }
-@container app (max-width: 560px) { .brandrow { padding-left: 14px; padding-right: 14px; } .engine > span:last-child { display: none; } }
+@container app (max-width: 560px) { .brandrow { padding-left: 14px; padding-right: 14px; } .brandname { font-size: 11px; letter-spacing: .04em; } .engine > span:last-child { display: none; } }
 @container app (max-width: 380px) { .agentchip .lbl { display: none; } .agentchip { padding: 0 10px; } }
 
 /* ── The page ── */

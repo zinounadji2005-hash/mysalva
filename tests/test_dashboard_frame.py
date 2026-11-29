@@ -149,3 +149,62 @@ def test_the_dock_names_each_place_even_when_its_words_are_hidden():
 def test_the_old_inbox_address_still_opens_replies():
     js = (WEB / "app.js").read_text(encoding="utf-8")
     assert "inbox: 'conversations'" in js and "outbound: 'outbox'" in js and "inbound: 'leads'" in js
+
+
+def test_the_visible_product_is_renamed_without_touching_cli_identifiers():
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    js = (WEB / "app.js").read_text(encoding="utf-8")
+    css = (WEB / "app.css").read_text(encoding="utf-8")
+    assert "<title>0XLOG SALVA</title>" in html
+    assert '<span class="brandname">0XLOG SALVA</span>' in html
+    assert ".brandname" in css
+    assert "renameProductCopy" in js and "MutationObserver" in js
+    # The rename is copy-only: commands, config names and localStorage keys stay put.
+    for identifier in ("function startSellbird()", "function stopSellbird()",
+                       "loadSellbirdStatus()", "sellbird.yaml", "'sellbird-theme'"):
+        assert identifier in js
+    assert "<code>sellbird dashboard</code>" in html
+
+
+def test_the_deals_screen_shows_the_two_sided_pipeline():
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    js = (WEB / "app.js").read_text(encoding="utf-8")
+    assert '<div id="deals" class="section">' in html
+    assert _screens()["deals"] == "outbound"
+    assert "case 'deals': loadMatchmaking();" in js
+    assert "api('/api/matchmaking/summary')" in js
+    assert "READY_FOR_REVIEW_AND_SIGNING" in js
+
+
+def test_matchmaking_summary_is_read_only_and_reports_both_sides(client):
+    asyncio.run(StateManager(str(client.db_path)).init_db())
+    empty = client.get("/api/matchmaking/summary").json()
+    assert "error" not in empty, empty
+    assert isinstance(empty["enabled"], bool) and isinstance(empty["autonomous"], bool)
+    assert empty["agency_margin_pct"] >= 0
+    assert empty["summary"] == {"brands": {}, "creators": {}, "confirmed_creators": 0, "matches": {}}
+    assert (empty["brands"], empty["creators"], empty["matches"]) == ([], [], [])
+
+    _sql(client.db_path, "INSERT INTO brands (id, name, domain, qualification_status) "
+         "VALUES ('b1', 'Acme AI', 'acme.test', 'qualified')")
+    _sql(client.db_path, "INSERT INTO creators (id, channel_name, rate_confirmed, outreach_status) "
+         "VALUES ('k1', 'Ava Builds', 1, 'rate_confirmed')")
+    _sql(client.db_path, "INSERT INTO matches (id, brand_id, brand_name, status) "
+         "VALUES ('m1', 'b1', 'Acme AI', 'READY_FOR_REVIEW_AND_SIGNING')")
+
+    data = client.get("/api/matchmaking/summary").json()
+    assert data["summary"]["brands"] == {"qualified": 1}
+    assert data["summary"]["creators"] == {"rate_confirmed": 1}
+    assert data["summary"]["confirmed_creators"] == 1
+    assert data["summary"]["matches"] == {"READY_FOR_REVIEW_AND_SIGNING": 1}
+    assert data["brands"][0]["name"] == "Acme AI"
+    assert data["creators"][0]["channel_name"] == "Ava Builds"
+    assert data["matches"][0]["status"] == "READY_FOR_REVIEW_AND_SIGNING"
+    assert client.get("/api/matchmaking/summary").json() == data  # a GET changes nothing
+
+
+def test_stats_exposes_openai_compatible_calls(client):
+    asyncio.run(StateManager(str(client.db_path)).init_db())
+    data = client.get("/api/stats").json()
+    assert "error" not in data, data
+    assert isinstance(data["openai_compat_calls_today"], int)

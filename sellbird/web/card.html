@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sellbird</title>
+<title>0XLOG SALVA</title>
 <!--
-  One small page for every Sellbird card in an agent's chat (the MCP Apps
+  One small page for every 0XLOG SALVA card in an agent's chat (the MCP Apps
   standard). The host sends the tool's result; the card shows it and links
   to the dashboard. A card never approves, sends or changes anything: its
   only button opens the item in the dashboard, where the person decides.
@@ -135,7 +135,7 @@ button:disabled { opacity: .55; cursor: default; }
 </style>
 </head>
 <body>
-<div class="card" id="card" aria-live="polite"><p class="empty">Loading Sellbird...</p></div>
+<div class="card" id="card" aria-live="polite"><p class="empty">Loading 0XLOG SALVA...</p></div>
 <script>
 (function () {
   'use strict';
@@ -176,7 +176,7 @@ button:disabled { opacity: .55; cursor: default; }
     });
     return s;
   }
-  // The Sellbird mark (sellbird-mark.svg), in the accent colour.
+  // The 0XLOG SALVA mark (sellbird-mark.svg), in the accent colour.
   function mark() {
     return svg('0 0 1040 640', 'mark', [['path', {fill: 'currentColor', d: 'M83 0C246 47 417 91 562 157C676 209 759 258 744 314C813 257 896 239 954 301L1034 324L944 359C837 473 731 548 563 524C506 516 464 513 427 519L0 631L407 406L224 213L555 300L420 428L663 315L630 281C407 229 264 237 83 0Z'}]]);
   }
@@ -233,16 +233,16 @@ button:disabled { opacity: .55; cursor: default; }
   }
 
   // Opening something in the dashboard, in one click, without the chat.
-  //  1. dashboard_navigate: Sellbird tells the dashboard tab you already have
+  //  1. dashboard_navigate: 0XLOG SALVA tells the dashboard tab you already have
   //     open (side panel, pane or browser) to show the page. No link, no code.
   //  2. No tab open: ask the host to open a one-use sign-in link (never the
   //     token), then check a tab came up. Codex opens only https links from a
   //     card, so it is not asked.
-  //  3. Neither: one quiet line saying to open Sellbird first, with a prompt
+  //  3. Neither: one quiet line saying to open 0XLOG SALVA first, with a prompt
   //     to copy. The card never posts into the chat.
   var host = {name: '', codex: false};
   // The card's pass, from the tool result: it can only switch the page of a
-  // Sellbird tab already open. Posted straight to the dashboard when the app
+  // 0XLOG SALVA tab already open. Posted straight to the dashboard when the app
   // doesn't pass the card's tool calls on.
   var go = null;
   function direct(page) {
@@ -262,7 +262,7 @@ button:disabled { opacity: .55; cursor: default; }
     host.codex = info.client_type === 'codex_desktop' || /codex/i.test(String(info.name || ''));
     host.name = host.codex ? 'Codex' : /claude/i.test(String(info.name || '')) ? 'Claude' : String(info.title || info.name || '');
   }
-  // A tool on Sellbird's server, through the host. `reached` is false when the
+  // A tool on 0XLOG SALVA's server, through the host. `reached` is false when the
   // host refused or never answered: some hosts (Claude Code today) don't pass
   // a card's tool calls on to the server at all.
   function call(name, page) {
@@ -276,7 +276,7 @@ button:disabled { opacity: .55; cursor: default; }
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function open(page, button, where) {
     if (button) button.disabled = true;
-    var reached = true, tools = true;    // the click reached Sellbird; the app passes tool calls on
+    var reached = true, tools = true;    // the click reached 0XLOG SALVA; the app passes tool calls on
     var navigate = function () {
       return call('dashboard_navigate', page).then(function (s) { if (!s.reached) reached = tools = false; return !!s.delivered; });
     };
@@ -305,8 +305,8 @@ button:disabled { opacity: .55; cursor: default; }
     function finish(how) {
       if (button) button.disabled = false;
       var old = where.querySelector('.fb'); if (old) old.remove();
-      if (how === 'tab') status(where, 'Opened in your Sellbird tab.');
-      else if (how === 'opened') status(where, 'Opened Sellbird in a new tab.');
+      if (how === 'tab') status(where, 'Opened in your 0XLOG SALVA tab.');
+      else if (how === 'opened') status(where, 'Opened 0XLOG SALVA in a new tab.');
       else if (!reached) unpassed(where, page);
       else fallback(where);
       resized();
@@ -328,16 +328,16 @@ button:disabled { opacity: .55; cursor: default; }
     if (!input) return false;
     try { input.select(); return document.execCommand('copy'); } catch (e) { return false; }
   }
-  // No Sellbird tab is open, and the host didn't open one: one quiet line.
+  // No 0XLOG SALVA tab is open, and the host didn't open one: one quiet line.
   function fallback(where) {
-    quiet(where, 'Open Sellbird in your side panel first, then click again.', 'Open Sellbird in your browser pane.');
+    quiet(where, 'Open 0XLOG SALVA in your side panel first, then click again.', 'Open 0XLOG SALVA in your browser pane.');
   }
-  // The host never passed the click to Sellbird, so no tab could hear it.
+  // The host never passed the click to 0XLOG SALVA, so no tab could hear it.
   // Asking the agent works: its own call to dashboard_navigate goes through.
   function unpassed(where, page) {
     var app = host.name || 'This app';
-    quiet(where, app + ' doesn’t pass card clicks to Sellbird yet. Ask your agent instead.',
-          'Show ' + (page || 'today') + ' in my Sellbird tab.');
+    quiet(where, app + ' doesn’t pass card clicks to 0XLOG SALVA yet. Ask your agent instead.',
+          'Show ' + (page || 'today') + ' in my 0XLOG SALVA tab.');
   }
   function quiet(where, text, prompt) {
     var box = el('div', 'fb quiet');
@@ -413,7 +413,7 @@ button:disabled { opacity: .55; cursor: default; }
     if (firstRender) { card.classList.add('in'); firstRender = false; }
     var hd = el('div', 'hd');
     hd.appendChild(mark());
-    hd.appendChild(el('h1', '', data.title || 'Sellbird'));
+    hd.appendChild(el('h1', '', data.title || '0XLOG SALVA'));
     if (data.count) hd.appendChild(el('span', 'count', data.count));
     if (data.only_you) {   // every row here is a decision only the person makes
       var you = el('span', 'you hd-you');

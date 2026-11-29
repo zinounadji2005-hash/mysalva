@@ -36,7 +36,7 @@ function setTheme(mode) {
 (function initTheme() {
   let saved = 'auto';
   try {
-    // Carry the choice over from Harvey, Sellbird's old name.
+    // Carry the choice over from Harvey, 0XLOG SALVA's old name.
     const legacy = localStorage.getItem('harvey-theme');
     if (legacy && !localStorage.getItem('sellbird-theme')) localStorage.setItem('sellbird-theme', legacy);
     if (legacy) localStorage.removeItem('harvey-theme');
@@ -79,7 +79,7 @@ function safeHref(u) {
 
 // ── One status vocabulary ──
 //
-// Sellbird's tables each carry their own words for state: a prospect is `new`,
+// 0XLOG SALVA's tables each carry their own words for state: a prospect is `new`,
 // a campaign is `draft`, an email is `pending_review`, a signal is `proposed`.
 // Five of those mean "waiting on you" and the old dashboard styled every one
 // differently. Everything now resolves through this map, so a status reads the
@@ -130,6 +130,16 @@ const STATUS = {
   // signals
   proposed:       ['Waiting on you', 'waiting'],
   confirmed:      ['Confirmed', 'good'],
+  // brands, creators and deals
+  discovered:     ['Discovered', 'active'],
+  qualified:      ['Qualified', 'good'],
+  rate_requested: ['Rate requested', 'active'],
+  rate_confirmed: ['Rate confirmed', 'good'],
+  matched:        ['Matched', 'good'],
+  unavailable:    ['Unavailable', 'bad'],
+  disqualified:   ['Disqualified', 'bad'],
+  ready_for_review_and_signing: ['Ready for your review', 'waiting'],
+  signed:         ['Signed', 'good'],
   // email deliverability
   verified:       ['Verified', 'good'],
   risky:          ['Catch-all', 'waiting'],
@@ -301,7 +311,7 @@ async function loadAgentReport() {
   return _report;
 }
 
-// One line of the agent's log: what it did through Sellbird, or what you did.
+// One line of the agent's log: what it did through 0XLOG SALVA, or what you did.
 function logLine(e) {
   const a = {action_type: e.action_type, agent: e.by, details: e.details || {}, created_at: e.at};
   let text = e.action_type === 'agent_call'
@@ -313,7 +323,7 @@ function logLine(e) {
     '<span class="mk' + (you ? ' you' : '') + '" title="' + (you ? 'You' : escHtml(agentName())) + '">' +
       (you ? CHECK_SVG : SPARK_SVG) + '</span>' +
     '<span class="lb">' + text +
-      (e.via === 'sellbird' ? '<span class="ls">Through Sellbird</span>' : '') + '</span></div>';
+      (e.via === 'sellbird' ? '<span class="ls">Through 0XLOG SALVA</span>' : '') + '</span></div>';
 }
 function logHtml(entries, empty) {
   if (!entries || !entries.length) return '<p class="log-empty">' + escHtml(empty) + '</p>';
@@ -408,7 +418,7 @@ function actionText(a) {
     case 'meeting_booked': return 'Meeting booked' + (d.cancelled ? ' · ' + n(d.cancelled, 'queued email', 'queued emails') + ' cancelled' : '');
     case 'agent_connect': {
       const name = own({'claude': 'Claude Code', 'claude-desktop': 'Claude desktop', 'codex': 'Codex'}, d.agent) || 'an agent';
-      return d.action === 'remove' ? 'You took Sellbird out of ' + name : 'You connected Sellbird to ' + name;
+      return d.action === 'remove' ? 'You took 0XLOG SALVA out of ' + name : 'You connected 0XLOG SALVA to ' + name;
     }
     case 'pane_link_made': return 'Opened the dashboard in its browser pane';
     case 'agent_access_off': return 'You cut your agent off';
@@ -416,7 +426,7 @@ function actionText(a) {
     case 'panes_signed_out': return 'You signed your agent\'s browser panes out';
     case 'conversation_status':
       return d.to === 'closed' ? 'You closed a conversation'
-        : d.from === 'needs_human' ? 'You handed a conversation back to Sellbird' : 'You reopened a conversation';
+        : d.from === 'needs_human' ? 'You handed a conversation back to 0XLOG SALVA' : 'You reopened a conversation';
   }
   const text = escHtml(String(a.action_type || '').replace(/_/g, ' '));
   return a.agent === 'main' ? 'Heartbeat: ' + text : text;
@@ -431,6 +441,50 @@ function emptyState(glyph, title, copy) {
 function offlineState() {
   return emptyState('&#9888;', 'Dashboard can\'t reach the server',
     'The dashboard process may have stopped. Restart it with <b>sellbird dashboard</b> and refresh this page.');
+}
+
+// The product name changed; the API still has older copy in a few places.
+// Rename what a person reads without touching commands, file names, config
+// keys, webhook headers, or the `sellbird` identifiers inside the code.
+const PRODUCT_NAME = '0XLOG SALVA';
+const PRODUCT_SKIP = 'code,pre,kbd,samp,script,style,textarea,select';
+let _productRenamePending = false;
+
+function renameProductCopy(root) {
+  const skip = el => !el || !!el.closest(PRODUCT_SKIP);
+  document.title = document.title.replace(/Sellbird/g, PRODUCT_NAME);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      if (!node.nodeValue || !node.nodeValue.includes('Sellbird')) return NodeFilter.FILTER_REJECT;
+      return skip(node.parentElement) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+    }
+  });
+  const found = [];
+  while (walker.nextNode()) found.push(walker.currentNode);
+  for (const node of found) node.nodeValue = node.nodeValue.replace(/Sellbird/g, PRODUCT_NAME);
+
+  for (const el of root.querySelectorAll('[title],[aria-label],[placeholder]')) {
+    if (skip(el)) continue;
+    for (const attr of ['title', 'aria-label', 'placeholder']) {
+      const value = el.getAttribute(attr);
+      if (value && value.includes('Sellbird')) el.setAttribute(attr, value.replace(/Sellbird/g, PRODUCT_NAME));
+    }
+  }
+}
+
+function queueProductRename() {
+  if (_productRenamePending) return;
+  _productRenamePending = true;
+  requestAnimationFrame(() => {
+    _productRenamePending = false;
+    renameProductCopy(document.body);
+  });
+}
+
+if (typeof MutationObserver !== 'undefined') {
+  new MutationObserver(queueProductRename).observe(document.body,
+    {childList: true, characterData: true, subtree: true});
+  queueProductRename();
 }
 
 async function api(path, opts) {
@@ -554,6 +608,7 @@ const SCREENS = {
   outbox:        {place: 'outbound', pill: 'Waiting for you', count: 'nav-outbox'},
   conversations: {place: 'outbound', pill: 'Replies', count: 'nav-conversations'},
   campaigns:     {place: 'outbound', pill: 'Campaigns'},
+  deals:         {place: 'outbound', pill: 'Brands & creators'},
   discover:      {place: 'outbound', pill: 'Find businesses'},
   signals:       {place: 'outbound', pill: 'Signals', count: 'nav-signals'},
   social:        {place: 'outbound', pill: 'Social', count: 'nav-social'},
@@ -664,7 +719,7 @@ function showTab(id, opts) {
   // The tab's title follows the page (a stat page sets its own once it loads).
   const pageHead = document.querySelector('#' + id + ' .section-head h1');
   const pageName = pageHead ? pageHead.textContent.trim() : '';
-  document.title = id === 'today' || !pageName ? 'Sellbird' : pageName + ' · Sellbird';
+  document.title = id === 'today' || !pageName ? '0XLOG SALVA' : pageName + ' · 0XLOG SALVA';
   if (!opts.fromHash) {
     const frag = '#' + (id === 'person' && _personId ? 'person/' + encodeURIComponent(_personId)
                         : id === 'stat' ? 'stat/' + _statKey : id);
@@ -752,6 +807,7 @@ function loadCurrentTab() {
     case 'companies': if (!companyDrill) loadCompanies(); break;
     case 'prospects': loadProspects(); break;
     case 'campaigns': loadCampaigns(); break;
+    case 'deals': loadMatchmaking(); break;
     case 'outbox': loadOutbox(); break;
     case 'conversations': loadConversations(); break;
     case 'activity': loadActivity(); break;
@@ -772,7 +828,7 @@ async function loadToday() {
   if (data.error) {
     // A failed check must never read as "Nothing needs you".
     el.innerHTML = emptyState(icon('alert'), 'Couldn\'t check what needs you',
-      'The dashboard hit an error reading Sellbird\'s data: ' + escHtml(data.error));
+      'The dashboard hit an error reading 0XLOG SALVA\'s data: ' + escHtml(data.error));
     return;
   }
 
@@ -792,7 +848,7 @@ async function loadToday() {
     el.innerHTML = '<div class="w"><div class="row">' +
       '<span class="who tone-good" aria-hidden="true">' + icon('check') + '</span><div class="grow">' +
       '<p class="t">Nothing needs you</p>' +
-      '<p class="s">Sellbird has everything it needs. Anything that takes a decision, ' +
+      '<p class="s">0XLOG SALVA has everything it needs. Anything that takes a decision, ' +
       'like an email to approve or a signal to confirm, shows up here.</p>' +
       '</div></div></div>';
     return;
@@ -854,8 +910,8 @@ async function loadLiveStatus() {
   if (!d || !Array.isArray(d.steps)) {
     // Keep the last good numbers on screen, but never let them pass for live.
     const flag = el.querySelector('.live-flag');
-    if (flag) flag.textContent = "Can't reach Sellbird right now. The numbers below may be old.";
-    else el.innerHTML = '<p class="muted live-flag">Can\'t reach Sellbird right now. ' +
+    if (flag) flag.textContent = "Can't reach 0XLOG SALVA right now. The numbers below may be old.";
+    else el.innerHTML = '<p class="muted live-flag">Can\'t reach 0XLOG SALVA right now. ' +
       'Is the dashboard window still open?</p>';
     return;
   }
@@ -1008,7 +1064,7 @@ async function loadTodayActivity() {
   if (title) title.textContent = 'What ' + agentName() + ' did';
   if (!r) return;  // offline: Today's queue says so
   el.innerHTML = logHtml(r.log.slice(0, 5), 'Nothing yet. Everything ' + agentName() +
-    ' does through Sellbird, and everything you decide, shows up here.');
+    ' does through 0XLOG SALVA, and everything you decide, shows up here.');
 }
 
 function navCount(id, n) {
@@ -1056,7 +1112,7 @@ async function loadRenameNotice() {
   if (!data || !data.show) { el.innerHTML = ''; return; }
   el.innerHTML =
     '<div class="card rename-card">' +
-      '<div><h3>Harvey is now Sellbird</h3>' +
+      '<div><h3>Harvey is now 0XLOG SALVA</h3>' +
         '<p class="muted">Same project, new name. Your settings, data and sign-in came with you. ' +
         'The <code>harvey</code> command still works for now; use <code>sellbird</code> from here on.</p></div>' +
       '<div class="rename-actions">' +
@@ -1163,7 +1219,7 @@ async function useOtherWarmup() {
   if (data && data.success) loadSetupStatus();
 }
 
-// ── Signals: Sellbird proposes, you confirm ──
+// ── Signals: 0XLOG SALVA proposes, you confirm ──
 
 async function loadSignals() {
   const data = await api('/api/signals');
@@ -1254,7 +1310,7 @@ async function setSignals(codes, status) {
     showToast(
       status === 'confirmed'
         ? 'Confirmed ' + data.changed + ' signal' + (data.changed === 1 ? '' : 's') +
-          '. Sellbird will collect ' + (data.changed === 1 ? 'it' : 'them') + ' from now on.'
+          '. 0XLOG SALVA will collect ' + (data.changed === 1 ? 'it' : 'them') + ' from now on.'
         : data.changed + ' signal' + (data.changed === 1 ? '' : 's') + ' turned off.',
       'success');
   } else {
@@ -1402,7 +1458,7 @@ function renderProfileCard(pending, running) {
   if (!pending) { el.innerHTML = ''; return; }
   el.innerHTML = '<div class="subhead">Read websites</div><div class="w"><div class="row">' +
     '<div class="grow"><p class="t">' + pending + ' compan' + (pending === 1 ? 'y' : 'ies') +
-    ' not looked at yet</p><p class="s">Free, no account needed. Sellbird reads each site for ' +
+    ' not looked at yet</p><p class="s">Free, no account needed. 0XLOG SALVA reads each site for ' +
     'who their agency is, what they are missing, and whether they run ads. Up to 200 per run.</p></div>' +
     '<button class="btn btn-primary btn-sm rowbtn" onclick="runProfile(this)"' + (running ? ' disabled' : '') + '>' +
     (running ? 'Busy…' : 'Read their sites') + '</button></div></div>';
@@ -1425,7 +1481,7 @@ function renderDiscoverResult(report, running) {
   const el = document.getElementById('discover-result');
   if (running) {
     el.innerHTML = '<div class="card"><h2>Running…</h2>' +
-      '<p class="muted" style="font-size:13px">Sellbird is working through the ' +
+      '<p class="muted" style="font-size:13px">0XLOG SALVA is working through the ' +
       'queries. Results land under People, Companies, and the run log is on Today.</p></div>';
     return;
   }
@@ -1824,7 +1880,7 @@ async function loadSellbirdStatus() {
 
   headerDot.className = 'status-dot ' + (running ? 'running' : 'stopped');
   headerText.textContent = running ? 'Running' : 'Stopped';
-  document.getElementById('header-status').title = running ? 'Sellbird is running. Open the engine controls.' : 'Sellbird is stopped. Open the engine controls.';
+  document.getElementById('header-status').title = running ? '0XLOG SALVA is running. Open the engine controls.' : '0XLOG SALVA is stopped. Open the engine controls.';
   document.getElementById('control-dot').className = 'dot ' + (running ? 'running' : 'stopped');
   const label = document.getElementById('control-label');
   label.className = 'label ' + (running ? 'running' : 'stopped');
@@ -1836,7 +1892,7 @@ async function loadSellbirdStatus() {
     if (data.started_at) info += ' &middot; started ' + formatDate(data.started_at);
     meta.innerHTML = info;
   } else {
-    meta.innerHTML = 'Sellbird wakes every few minutes, does what needs doing, and sleeps.';
+    meta.innerHTML = '0XLOG SALVA wakes every few minutes, does what needs doing, and sleeps.';
   }
 
   document.getElementById('btn-start').style.display = running ? 'none' : '';
@@ -1847,7 +1903,7 @@ async function startSellbird() {
   const btn = document.getElementById('btn-start');
   btn.disabled = true;
   const data = await api('/api/sellbird/start', {method: 'POST'});
-  if (data && data.success) showToast('Sellbird started.', 'success');
+  if (data && data.success) showToast('0XLOG SALVA started.', 'success');
   else showToast((data && data.message) || 'Failed to start.', 'error');
   btn.disabled = false;
   loadSellbirdStatus();
@@ -1857,7 +1913,7 @@ async function stopSellbird() {
   const btn = document.getElementById('btn-stop');
   btn.disabled = true;
   const data = await api('/api/sellbird/stop', {method: 'POST'});
-  if (data && data.success) showToast('Sellbird stopped.', 'success');
+  if (data && data.success) showToast('0XLOG SALVA stopped.', 'success');
   else showToast((data && data.message) || 'Failed to stop.', 'error');
   btn.disabled = false;
   loadSellbirdStatus();
@@ -1871,8 +1927,102 @@ async function loadLogs() {
     el.textContent = data.lines.join('\n');
     if (stick) el.scrollTop = el.scrollHeight;
   } else {
-    el.textContent = 'No logs yet. Start Sellbird to see activity.';
+    el.textContent = 'No logs yet. Start 0XLOG SALVA to see activity.';
   }
+}
+
+// ── Brands & creators: the dual-sided pipeline ──
+
+function _dealNumber(n) {
+  return escHtml(String(n || 0));
+}
+
+function _dealMoney(n) {
+  return '$' + Number(n || 0).toLocaleString('en-US', {maximumFractionDigits: 0});
+}
+
+function _dealStat(label, value, note, quiet) {
+  const zero = quiet === undefined ? !Number(value) : quiet;
+  return '<div class="stat"><span>' + escHtml(label) + '</span>' +
+    '<div class="stat-main"><b class="v' + (zero ? ' zero' : '') + '">' + escHtml(String(value)) +
+    '</b></div><span>' + escHtml(note) + '</span></div>';
+}
+
+function _dealRow(title, sub, status) {
+  return '<div class="row"><div class="grow"><div>' + escHtml(title || 'Untitled') + '</div>' +
+    (sub ? '<div class="s muted">' + escHtml(sub) + '</div>' : '') + '</div>' + badge(status) + '</div>';
+}
+
+async function loadMatchmaking() {
+  const el = document.getElementById('deals-body');
+  const data = await api('/api/matchmaking/summary');
+  if (!data) { el.innerHTML = offlineState(); return; }
+  if (data.error) {
+    el.innerHTML = emptyState(icon('alert'), 'Couldn\'t read the deal pipeline', escHtml(data.error));
+    return;
+  }
+
+  const s = data.summary || {};
+  const brands = s.brands || {}, creators = s.creators || {}, matches = s.matches || {};
+  const sum = table => Object.values(table).reduce((n, v) => n + (Number(v) || 0), 0);
+  const brandTotal = sum(brands), creatorTotal = sum(creators), matchTotal = sum(matches);
+  const ready = Number(matches.ready_for_review_and_signing || 0);
+  const mode = data.autonomous ? ['Autonomous', 'good']
+    : data.enabled ? ['Enabled', 'info'] : ['Off', 'idle'];
+  const modeNote = data.autonomous
+    ? 'Discovery, outreach, reply parsing and matching run together. Outreach pauses at a deal.'
+    : data.enabled
+      ? 'Matching is on; background discovery and outreach stay off until autonomous mode is enabled.'
+      : 'Matching is off. The engine is only recording what it sees.';
+
+  let html = '<section class="sec"><h2>Deal engine <span class="tag ' + mode[1] + '">' + mode[0] + '</span></h2>' +
+    '<div class="w"><div class="stats">' +
+    _dealStat('Brands', _dealNumber(brandTotal),
+      (Number(brands.qualified || 0) + Number(brands.interested || 0)) + ' qualified / interested') +
+    _dealStat('Creators', _dealNumber(creatorTotal),
+      (Number(s.confirmed_creators || 0) || 0) + ' rate-confirmed') +
+    _dealStat('Deals', _dealNumber(matchTotal), ready + ' ready for you') +
+    _dealStat('Agency margin', Math.round(Number(data.agency_margin_pct || 0)) + '%', 'Added before the brand quote',
+      Number(data.agency_margin_pct || 0) === 0) +
+    '</div><p class="w-f">' + escHtml(modeNote) +
+    ' Telegram is used only when a deal reaches READY_FOR_REVIEW_AND_SIGNING.</p></div></section>';
+
+  const recentDeals = (data.matches || []).map(m =>
+    _dealRow(m.brand_name || 'Deal',
+      plural(Array.isArray(m.creator_ids) ? m.creator_ids.length : 0, 'creator', 'creators') +
+      ' &middot; ' + _dealMoney(m.total_creator_cost_usd) + ' cost &middot; ' +
+      _dealMoney(m.suggested_brand_price_usd) + ' brand price',
+      m.status)).join('');
+  html += '<section class="sec"><h2>Deals waiting on you</h2><div class="w">' +
+    (recentDeals || emptyState(icon('sparkle'), 'No deals yet',
+      'A qualified brand and rate-confirmed creators become a deal here. Nothing is sent to Telegram before that.')) +
+    '</div></section>';
+
+  const recentBrands = (data.brands || []).map(b => {
+    const budget = b.budget_max_usd
+      ? _dealMoney(b.budget_min_usd) + '–' + _dealMoney(b.budget_max_usd)
+      : (b.budget_min_usd ? _dealMoney(b.budget_min_usd) + '+' : 'Budget not confirmed yet');
+    return _dealRow(b.name || b.domain || 'Brand', (b.domain || '') + ' &middot; ' + budget,
+      b.qualification_status);
+  }).join('');
+  html += '<section class="sec"><h2>Brands</h2><div class="w">' +
+    (recentBrands || emptyState(icon('companies'), 'No brands yet',
+      'The engine adds AI and productivity SaaS brands as it discovers them.')) +
+    '</div></section>';
+
+  const recentCreators = (data.creators || []).map(c => {
+    const rate = Number(c.integration_rate_usd || 0) || Number(c.dedicated_rate_usd || 0) || 0;
+    return _dealRow(c.channel_name || c.handle || 'Creator',
+      fmtTokens(c.subscribers) + ' subscribers &middot; ' +
+      (rate ? _dealMoney(rate) + ' rate' : 'Rate not confirmed yet'),
+      c.outreach_status);
+  }).join('');
+  html += '<section class="sec"><h2>Creators</h2><div class="w">' +
+    (recentCreators || emptyState(icon('contacts'), 'No creators yet',
+      'YouTube creators in the US, UK and Canada appear here as they are found and contacted.')) +
+    '</div></section>';
+
+  el.innerHTML = html;
 }
 
 // ── Pipeline data ──
@@ -1888,6 +2038,11 @@ function brainCallChips(data) {
       escHtml(st.provider === 'codex' ? 'Codex' : 'Brain') + ' <b>paused</b>: ' +
       escHtml((st.reason || '').slice(0, 120)) + '</span>'
     : '';
+  if (data.brain_provider === 'openai_compat') {
+    return paused + chip('OpenAI-compatible', data.openai_compat_calls_today) +
+      (data.claude_calls_today ? chip('Claude', data.claude_calls_today) : '') +
+      (codex ? chip('Codex', codex) : '');
+  }
   if (data.brain_provider === 'codex') {
     return paused + chip('Codex', codex) + (data.claude_calls_today ? chip('Claude', data.claude_calls_today) : '');
   }
@@ -1923,9 +2078,9 @@ function quotaCardHtml(data) {
   let html = '<h2>' + escHtml(title) + '</h2>';
   if (!data.quota || !Object.keys(data.quota).length) {
     const why = provider === 'codex'
-      ? "Quota unavailable: Sellbird couldn't read your ChatGPT plan's limits (check codex login, the Codex CLI version, and network)."
-      : "Quota unavailable: Sellbird couldn't read your Claude subscription's limits (check claude login and network).";
-    return html + '<p class="muted">' + escHtml(why) + ' Until it can, budgets count Sellbird\'s own calls.</p>';
+      ? "Quota unavailable: 0XLOG SALVA couldn't read your ChatGPT plan's limits (check codex login, the Codex CLI version, and network)."
+      : "Quota unavailable: 0XLOG SALVA couldn't read your Claude subscription's limits (check claude login and network).";
+    return html + '<p class="muted">' + escHtml(why) + ' Until it can, budgets count 0XLOG SALVA\'s own calls.</p>';
   }
   const labels = {five_hour: '5-hour window', seven_day: 'Weekly', primary: 'Primary window',
                   secondary: 'Secondary window', limit_reached: 'Usage limit reached'};
@@ -2010,7 +2165,7 @@ async function loadUsage() {
   const anyRows = (data.by_agent || []).length || (data.by_task || []).length;
   if (!anyRows) {
     tablesEl.innerHTML = emptyState(icon('usage'), 'No usage recorded yet',
-      'Once Sellbird starts making model calls (Claude or Codex), every one is logged here with exact calls and tokens by provider, agent and task.');
+      'Once 0XLOG SALVA starts making model calls (Claude, Codex, or an OpenAI-compatible provider), every one is logged here with exact calls and tokens by provider, agent and task.');
   } else {
     const providers = data.by_provider || [];
     const showProviders = providers.length > 1 || (providers.length === 1 && providers[0].provider !== 'claude');
@@ -2086,8 +2241,8 @@ async function loadOutbox() {
   desk.innerHTML = pending.length ? renderDesk(pending) :
     '<div class="card">' + emptyState(icon('check'), 'Nothing to review',
       _sendingMode && _sendingMode.mode === 'autopilot'
-        ? 'Autopilot is on, so Sellbird sends on its own. Anything it holds for you shows up here.'
-        : 'Every draft Sellbird writes lands here first. Approve one and it sends on schedule.') +
+        ? 'Autopilot is on, so 0XLOG SALVA sends on its own. Anything it holds for you shows up here.'
+        : 'Every draft 0XLOG SALVA writes lands here first. Approve one and it sends on schedule.') +
     '</div>';
 
   // Each group is a panel: a title, its count, one action.
@@ -2170,7 +2325,7 @@ function renderDeskContext(ctx) {
 
 // ── Approval or autopilot ──
 // Approval (the default): every email waits in the Outbox for you.
-// Autopilot (channels.email.require_approval: false): Sellbird sends on its
+// Autopilot (channels.email.require_approval: false): 0XLOG SALVA sends on its
 // own, and still holds what gate.autopilot_review flags. Turning autopilot
 // on takes typing the word; turning it off is one click and works at once.
 let _sendingMode = null, _autopilotArmed = false, _modeBusy = false;
@@ -2179,7 +2334,7 @@ function sendingModeBanner(m) {
   if (!m) return '';
   if (m.mode === 'autopilot') {
     return '<div class="banner wait mode-banner">' + icon('alert') + '<div><b>Autopilot is on</b>' +
-      '<p>Sellbird sends email on its own. It holds anything that links to a site that isn’t yours or ' +
+      '<p>0XLOG SALVA sends email on its own. It holds anything that links to a site that isn’t yours or ' +
       'quotes its own instructions; those wait here' + (m.held ? ' (' + m.held + ' now)' : '') + '.</p></div>' +
       '<button class="btn btn-secondary btn-sm" onclick="setSendingMode(\'approval\')"' +
         (_modeBusy ? ' disabled' : '') + '>Turn off autopilot</button></div>';
@@ -2188,7 +2343,7 @@ function sendingModeBanner(m) {
   return '<div class="banner mode-banner">' + icon('check') + '<div><b>Approval mode</b>' +
     '<p>' + (instantly
       ? 'Instantly can’t hold single emails, so campaigns aren’t sent to Instantly until you turn on autopilot.'
-      : 'Every email Sellbird writes waits here until you approve it.') +
+      : 'Every email 0XLOG SALVA writes waits here until you approve it.') +
     ' <a href="#" onclick="goTab(\'settings\');return false">About autopilot</a></p></div></div>';
 }
 
@@ -2198,16 +2353,16 @@ function sendingModeCard(m) {
   const instantly = m.provider === 'instantly';
   const domains = (m.your_domains || []).map(escHtml).join(', ') || 'none yet';
   let html = '<div class="card mode-card"><h3>Sending mode: ' + (auto ? 'Autopilot' : 'Approval') + '</h3>' +
-    '<p><b>Approval</b> (the default): every email Sellbird writes, first emails, follow-ups and replies, ' +
+    '<p><b>Approval</b> (the default): every email 0XLOG SALVA writes, first emails, follow-ups and replies, ' +
       'waits in the Outbox until you approve it.' +
       (instantly ? ' On Instantly, which can’t hold single emails, that means campaigns aren’t deployed.' : '') + '</p>' +
-    '<p><b>Autopilot</b>: Sellbird sends on its own, on schedule, within your daily limit and quiet hours. ' +
+    '<p><b>Autopilot</b>: 0XLOG SALVA sends on its own, on schedule, within your daily limit and quiet hours. ' +
       'Opt-outs, bounces and Pause all sending work the same. It still holds an email for you when it links ' +
-      'to, or gives an address at, a site that isn’t yours, or quotes Sellbird’s own instructions: text from ' +
+      'to, or gives an address at, a site that isn’t yours, or quotes 0XLOG SALVA’s own instructions: text from ' +
       'websites and replies can try to steer what it writes. The first reply after you undo an opt-out waits too.</p>' +
     '<p class="muted">Counted as yours: ' + domains + (m.booking_page ? '; your booking page ' + escHtml(m.booking_page) : '') +
       '. Add others under <code>channels.email.link_domains</code> in <code>' + escHtml(m.file) + '</code>, or ' +
-      '<button type="button" class="linklike" onclick="copyPrompt(\'Add my other websites to channels.email.link_domains in Sellbird.\')">ask your agent</button>.</p>';
+      '<button type="button" class="linklike" onclick="copyPrompt(\'Add my other websites to channels.email.link_domains in 0XLOG SALVA.\')">ask your agent</button>.</p>';
   if (auto) {
     html += '<div class="convo-actions"><span class="muted">Turning it off works at once: emails autopilot ' +
       'approved that haven’t gone out come back to the Outbox.' +
@@ -2216,7 +2371,7 @@ function sendingModeCard(m) {
         (_modeBusy ? ' disabled' : '') + '>Turn off autopilot</button></div>';
   } else if (_autopilotArmed) {
     html += '<div class="convo-actions mode-confirm"><span class="muted">Approve a batch or two by hand first ' +
-      'and read what Sellbird writes. Type <b>autopilot</b> to turn it on. It starts from Sellbird’s next cycle.</span>' +
+      'and read what 0XLOG SALVA writes. Type <b>autopilot</b> to turn it on. It starts from 0XLOG SALVA’s next cycle.</span>' +
       '<input class="form-input" id="autopilot-confirm" autocomplete="off" aria-label="Type autopilot to confirm" ' +
         'oninput="document.getElementById(\'autopilot-go\').disabled = this.value.trim().toLowerCase() !== \'autopilot\'" ' +
         'onkeydown="if (event.key === \'Enter\' && this.value.trim().toLowerCase() === \'autopilot\') setSendingMode(\'autopilot\')">' +
@@ -2258,7 +2413,7 @@ async function setSendingMode(mode) {
     if (res && res.success) {
       _autopilotArmed = false;
       showToast(mode === 'autopilot'
-        ? 'Autopilot is on from Sellbird’s next cycle. Held emails still wait for you.'
+        ? 'Autopilot is on from 0XLOG SALVA’s next cycle. Held emails still wait for you.'
         : 'Autopilot is off. Every email waits for you' +
           (res.requeued ? '; ' + res.requeued + ' queued by autopilot came back to the Outbox.' : '.') +
           (_sendingMode && _sendingMode.provider === 'instantly'
@@ -2303,7 +2458,7 @@ function renderDraft(it) {
   const unsaved = (editing && _desk.unsaved) || {subject: it.subject || '', body: it.body || ''};
   const fixedSubject = it.kind === 'reply' ? ' readonly title="A reply keeps its subject so it stays in the thread"' : '';
   const added = it.kind === 'sequence' && !(it.body || '').trimEnd().endsWith(_desk.footer) ? _desk.footer : '';
-  const kind = held ? '<span class="tag t-bad" title="Sellbird held this instead of sending it">Held</span>'
+  const kind = held ? '<span class="tag t-bad" title="0XLOG SALVA held this instead of sending it">Held</span>'
     : '<span class="tag">' + (it.kind === 'reply' ? 'Reply' : 'Email ' + escHtml(String(it.step || 1))) + '</span>';
   const draft = editing
     ? '<input id="desk-subject" class="desk-edit-subject" aria-label="Subject" value="' + escHtml(unsaved.subject) + '"' +
@@ -2331,8 +2486,8 @@ function renderDraft(it) {
       '<div class="agentnote">' + SPARK_SVG + '<div><b>Why ' + escHtml(first) + ':</b> ' +
         (why.text ? escHtml(why.text) : 'no reason was recorded for this one, so check their site before you approve.') +
         (why.role ? ' ' + escHtml(why.role) + '.' : '') + '</div></div>' +
-      (held ? '<div class="banner wait">' + icon('alert') + '<div><b>Sellbird held this instead of sending it</b>' +
-        '<p>' + escHtml(held) + '. Read it first: text from a website or an email can try to steer what Sellbird writes.</p></div></div>' : '') +
+      (held ? '<div class="banner wait">' + icon('alert') + '<div><b>0XLOG SALVA held this instead of sending it</b>' +
+        '<p>' + escHtml(held) + '. Read it first: text from a website or an email can try to steer what 0XLOG SALVA writes.</p></div></div>' : '') +
       '<p class="draft-to">To ' + escHtml(it.to_email) + ' · sends ' + escHtml(formatDate(it.send_at)) + '</p>' +
       draft + (added ? '<div class="desk-footer" title="Added when it sends">' + escHtml(added) + '</div>' : '') +
       '<div class="draft-acts">' + acts + '</div>' +
@@ -2346,7 +2501,7 @@ function renderDesk(items) {
       ? ' <span class="hint" style="margin-left:0">the first ' + items.length + ' of ' + _desk.total + '</span>' : '') +
     ' <span class="h-right">' + onlyYou() +
       (free && !_desk.paused ? '<button class="btn btn-primary btn-sm" onclick="outboxApproveAll()" ' +
-        'title="Emails Sellbird held are left for you to approve one by one">Approve all ' + free + '</button>' : '') +
+        'title="Emails 0XLOG SALVA held are left for you to approve one by one">Approve all ' + free + '</button>' : '') +
     '</span></h2><div class="drafts">' + items.map(renderDraft).join('') + '</div>' +
     '<p class="w-f" style="margin:0;padding:10px 20px 12px;border-top:1px solid var(--line)">Keys: <kbd>J</kbd> <kbd>K</kbd> move, ' +
       '<kbd>A</kbd> approve, <kbd>E</kbd> edit, <kbd>R</kbd> skip.</p></section>';
@@ -2357,7 +2512,7 @@ function paintDesk() {
   if (el && _desk.items.length) el.innerHTML = renderDesk(_desk.items);
 }
 
-// How many Approve all would approve: every one waiting, less those Sellbird held.
+// How many Approve all would approve: every one waiting, less those 0XLOG SALVA held.
 function approvable() {
   const shown = _desk.items.length - _desk.items.filter(p => heldReason(p)).length;
   return Math.max(shown, (_desk.total || 0) - _desk.items.filter(p => heldReason(p)).length);
@@ -2382,7 +2537,7 @@ function askAboutDraft(id) {
   const it = _desk.items.find(x => x.id === id);
   if (!it) return;
   const c = it.context || {};
-  copyPrompt('In Sellbird, rewrite the draft to ' + (c.contact || it.to_email) + (c.company ? ' at ' + c.company : '') +
+  copyPrompt('In 0XLOG SALVA, rewrite the draft to ' + (c.contact || it.to_email) + (c.company ? ' at ' + c.company : '') +
     ' (outbox id ' + id + '). Keep the reason it found, keep it short, and leave it waiting for my approval.');
 }
 
@@ -2509,7 +2664,7 @@ async function outboxApproveAll() {
   if (deskBusy()) return;
   const data = await api('/api/outbox/approve-all', {method: 'POST'});
   if (data && data.success) showToast('Approved ' + data.approved + ' email(s).' + (data.held
-    ? ' ' + data.held + ' Sellbird held ' + (data.held === 1 ? 'is' : 'are') + ' left for you to read and approve one by one.'
+    ? ' ' + data.held + ' 0XLOG SALVA held ' + (data.held === 1 ? 'is' : 'are') + ' left for you to read and approve one by one.'
     : ''), 'success');
   else showToast(failMsg(data, 'Approve-all failed.'), 'error');
   loadOutbox();
@@ -2582,7 +2737,7 @@ function renderCompaniesPage(page) {
 }
 
 // Basic facts about one company, above its contacts: where it came from,
-// why it fits, what's been done, and what Sellbird saw on its own site.
+// why it fits, what's been done, and what 0XLOG SALVA saw on its own site.
 function companyInfoCard(company, profile) {
   const c = (profile && profile.company) || company;
   const reg = (profile && profile.register) || {};
@@ -2667,19 +2822,19 @@ async function submitFeedback(entityType, entityId, promptText) {
     body: JSON.stringify({entity_type: entityType, entity_id: entityId, comment: comment})
   });
   if (data && data.success) showToast(entityType === 'campaign'
-    ? 'Saved. Sellbird follows it in the emails it writes from now on.'
-    : 'Saved. Sellbird uses it if it writes this person\'s first email (Gmail, SMTP or Microsoft 365).', 'success');
+    ? 'Saved. 0XLOG SALVA follows it in the emails it writes from now on.'
+    : 'Saved. 0XLOG SALVA uses it if it writes this person\'s first email (Gmail, SMTP or Microsoft 365).', 'success');
   else showToast((data && data.message) || 'Could not save feedback.', 'error');
 }
 
 function fbProspect(i) {
   const p = _prospects[i];
-  if (p) submitFeedback('contact', p.id, 'Anything Sellbird should know before writing to this person?');
+  if (p) submitFeedback('contact', p.id, 'Anything 0XLOG SALVA should know before writing to this person?');
 }
 
 function fbCampaign(i) {
   const c = _campaigns[i];
-  if (c) submitFeedback('campaign', c.id, 'What should Sellbird do differently in the emails it writes next? (e.g. "shorter; don\'t mention reviews")');
+  if (c) submitFeedback('campaign', c.id, 'What should 0XLOG SALVA do differently in the emails it writes next? (e.g. "shorter; don\'t mention reviews")');
 }
 
 // Search and the stage filter live outside the list, so the 15-second refresh
@@ -2717,7 +2872,7 @@ async function loadProspects() {
   lookingFor();
   if (!data.length) {
     el.innerHTML = emptyState(icon('contacts'), 'No one here yet',
-      'Sellbird hasn\'t found any prospects. Once it\'s running, the Scout agent searches the web for people matching your ideal customer profile in <b>sellbird.yaml</b>.');
+      '0XLOG SALVA hasn\'t found any prospects. Once it\'s running, the Scout agent searches the web for people matching your ideal customer profile in <b>sellbird.yaml</b>.');
     return;
   }
   if (!document.getElementById('contact-rows')) {
@@ -2734,7 +2889,7 @@ async function loadProspects() {
   renderContacts();
 }
 
-// A quiet way from People to what Sellbird looks for: the signals you confirmed.
+// A quiet way from People to what 0XLOG SALVA looks for: the signals you confirmed.
 async function lookingFor() {
   const el = document.getElementById('people-signals');
   if (!el) return;
@@ -2799,7 +2954,7 @@ function contactRow(p, i) {
     relTime(p.created_at)].filter(Boolean).join(' · ');
   const optOut = p.status === 'opted_out' || p.opt_out_undone || _optOut.id === p.id
     ? '<button class="btn btn-ghost btn-sm" onclick="toggleOptOut(' + i + ')" ' +
-      'aria-expanded="' + (_optOut.id === p.id) + '" title="What made Sellbird stop emailing them">' +
+      'aria-expanded="' + (_optOut.id === p.id) + '" title="What made 0XLOG SALVA stop emailing them">' +
       (p.status === 'opted_out' ? 'Why?' : 'Opt-out history') + '</button>' : '';
   return '<div class="row rowlink">' +
     '<span class="who" aria-hidden="true">' + initials(p.first_name, p.last_name) + '</span>' +
@@ -2818,7 +2973,7 @@ function contactRow(p, i) {
         '<option value="">Move to</option>' + Object.keys(stageNames()).filter(k => k !== stageOf(p)).map(k =>
           '<option value="' + k + '">' + escHtml(stageNames()[k]) + '</option>').join('') + '</select>') +
       '<button class="btn btn-ghost btn-sm" onclick="fbProspect(' + i + ')" ' +
-      'title="Tell Sellbird something before it writes to this person">Feedback</button></div>' +
+      'title="Tell 0XLOG SALVA something before it writes to this person">Feedback</button></div>' +
     '</div>' +
     (_optOut.id === p.id ? '<div class="row-detail">' + optOutPanel(p) + '</div>' : '');
 }
@@ -2857,7 +3012,7 @@ function renderContacts() {
     (rows.length > CONTACTS_SHOWN ? '. Search to narrow it down.' : '') + '</p></div>';
 }
 
-// Why someone is opted out, and undoing it. Sellbird never moves anyone off
+// Why someone is opted out, and undoing it. 0XLOG SALVA never moves anyone off
 // "opted out" on its own, so a mistaken one (a bare "stop" that meant
 // something else) needs you: see what triggered it, then undo it here.
 let _optOut = {id: null, data: null, armed: false, busy: false};
@@ -2885,13 +3040,13 @@ function optOutPanel(p) {
   const name = escHtml([p.first_name, p.last_name].filter(Boolean).join(' ') || p.email);
   if (!d) return '<div class="optout-panel muted">Loading…</div>';
   if (d.error) return '<div class="optout-panel muted">Couldn’t load the opt-out record. Try again.</div>';
-  let html = '<div class="optout-panel"><h4>' + (d.opted_out ? 'Why Sellbird stopped emailing ' : 'Opt-out history for ') +
+  let html = '<div class="optout-panel"><h4>' + (d.opted_out ? 'Why 0XLOG SALVA stopped emailing ' : 'Opt-out history for ') +
     name + '</h4>';
   if (d.recorded) {
     html += '<p>' + escHtml(d.why) + '</p><div class="optout-meta">' +
       escHtml(own(OPT_OUT_RULES, d.rule) || d.rule || '') + (d.at ? ' · ' + relTime(d.at) : '') + '</div>';
   } else if (d.opted_out || (d.history || []).length) {
-    html += '<p>They opted out before Sellbird kept a record of why.' +
+    html += '<p>They opted out before 0XLOG SALVA kept a record of why.' +
       (d.message ? ' The last thing they wrote:' : ' There’s no reply from them on file.') + '</p>';
   }
   if (d.message) {
@@ -2906,8 +3061,8 @@ function optOutPanel(p) {
     html += '<div class="convo-actions"><span class="muted">Not opted out now (' +
       escHtml(statusMeta(d.status).label) + ').</span></div>';
   } else if (_optOut.armed) {
-    html += '<div class="convo-actions"><span class="muted">Sellbird will treat them as having replied. Nothing is ' +
-      'sent automatically, emails the opt-out cancelled stay cancelled, and Sellbird’s answer to their next ' +
+    html += '<div class="convo-actions"><span class="muted">0XLOG SALVA will treat them as having replied. Nothing is ' +
+      'sent automatically, emails the opt-out cancelled stay cancelled, and 0XLOG SALVA’s answer to their next ' +
       'reply waits for your approval, even on autopilot. Only undo it if they didn’t mean to opt out.</span>' +
       '<button class="btn btn-primary btn-sm" onclick="undoOptOut()"' + (_optOut.busy ? ' disabled' : '') +
         '>Confirm undo</button>' +
@@ -2928,7 +3083,7 @@ async function undoOptOut() {
     method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({confirm: true}),
   });
-  if (res && res.success) showToast('Opt-out undone. They’re marked as replied; Sellbird sends nothing on its own.', 'success');
+  if (res && res.success) showToast('Opt-out undone. They’re marked as replied; 0XLOG SALVA sends nothing on its own.', 'success');
   else showToast(failMsg(res, 'Could not undo the opt-out. Try again.'), 'error');
   if (_optOut.id !== id) return;
   _optOut.armed = false;
@@ -2975,7 +3130,7 @@ async function openInGmail(ci, si, ri) {
   // Cold email carries the postal address and opt-out line, sent by hand too.
   const filled = fillMergeVars(step.body, r).trimEnd();
   const body = filled + (c.footer && !filled.endsWith(c.footer) ? '\n\n' + c.footer : '');
-  // authuser picks the Google account Sellbird sends as, not just whichever
+  // authuser picks the Google account 0XLOG SALVA sends as, not just whichever
   // one the browser happens to be signed into.
   const url = 'https://mail.google.com/mail/?view=cm&fs=1' +
     (c.send_as ? '&authuser=' + encodeURIComponent(c.send_as) : '') +
@@ -2993,7 +3148,7 @@ async function openInGmail(ci, si, ri) {
     return;
   }
   w.opener = null;
-  // Record the send BEFORE the user can press Send in Gmail, so Sellbird can
+  // Record the send BEFORE the user can press Send in Gmail, so 0XLOG SALVA can
   // never email them as well — not even if they forget to tick the box.
   _gmailBusy = true;
   let claimed = r.sent_by_hand;
@@ -3052,7 +3207,7 @@ async function loadCampaigns() {
   _campaigns = data;
   if (!data.length) {
     el.innerHTML = emptyState(icon('campaigns'), 'No campaigns yet',
-      'The Writer agent hasn\'t drafted any sequences. It kicks in automatically once Sellbird has scored prospects to write for.');
+      'The Writer agent hasn\'t drafted any sequences. It kicks in automatically once 0XLOG SALVA has scored prospects to write for.');
     return;
   }
   const pipe = await api('/api/pipeline');
@@ -3065,22 +3220,22 @@ async function loadCampaigns() {
     let stepsHtml = '';
     (c.sequence || []).forEach((step, s) => {
       const sendBtns = (c.recipients || []).map((r, ri) => {
-        // Only offered when Sellbird can't send itself and this person can
+        // Only offered when 0XLOG SALVA can't send itself and this person can
         // still be emailed (the server decides: can_send_by_hand).
         if (r.sent_by_hand) {
           const tick = '<label style="display:inline-flex;align-items:center;gap:4px;font-size:13px;cursor:pointer">' +
             '<input type="checkbox" checked onchange="markSent(' + i + ',' + ri + ',this.checked)"> ' +
             '&#10003; Sent by you</label>';
           if (s === 0) return '<span class="rcpt-who">' + escHtml(r.email) + '</span>' + tick;
-          // Follow-ups are the user's too: Sellbird never emails someone they emailed.
+          // Follow-ups are the user's too: 0XLOG SALVA never emails someone they emailed.
           return '<span class="rcpt-who">' + escHtml(r.email) + '</span>' +
             '<button class="btn btn-secondary btn-sm" onclick="openInGmail(' + i + ',' + s + ',' + ri + ')">' +
             'Open in Gmail</button>' +
-            '<span class="muted" style="font-size:12px">Sellbird won\'t send follow-ups to people you emailed yourself.</span>';
+            '<span class="muted" style="font-size:12px">0XLOG SALVA won\'t send follow-ups to people you emailed yourself.</span>';
         }
         if (s !== 0) return '';
         if (!r.can_send_by_hand) {
-          // Sellbird sends here; this only records an email the user already sent.
+          // 0XLOG SALVA sends here; this only records an email the user already sent.
           return r.can_mark_sent
             ? '<label class="muted" style="display:inline-flex;align-items:center;gap:4px;font-size:12px;cursor:pointer">' +
               '<input type="checkbox" onchange="markSent(' + i + ',' + ri + ',this.checked)"> ' +
@@ -3115,8 +3270,8 @@ async function loadCampaigns() {
   el.innerHTML = html;
 }
 
-// The whole exchange in order: Sellbird's cold emails (from the Outbox), the
-// replies, Sellbird's answers, and any answer still waiting for approval.
+// The whole exchange in order: 0XLOG SALVA's cold emails (from the Outbox), the
+// replies, 0XLOG SALVA's answers, and any answer still waiting for approval.
 let _convos = [], _convoFilter = 'needs';
 const STAGE_LABELS = {
   initial_outreach: 'Outreach', engaged: 'Engaged', qualifying: 'Qualifying', presenting: 'Presenting',
@@ -3183,11 +3338,11 @@ function convoCard(c) {
     }
     const m = it.msg, sent = m.sender !== 'prospect';  // 'harvey' (the old name) is ours too
     return '<div class="thread-msg ' + (sent ? 'sent' : 'received') + '"><div class="sender">' +
-      (sent ? 'Sellbird' : escHtml(first)) + ' &middot; ' + relTime(m.timestamp) + '</div>' +
+      (sent ? '0XLOG SALVA' : escHtml(first)) + ' &middot; ' + relTime(m.timestamp) + '</div>' +
       escHtml(m.content) + '</div>';
   }).join('');
   const draft = c.draft
-    ? '<div class="thread-draft"><div class="sender">' + icon('pen') + 'Sellbird drafted a reply · waiting for you</div>' +
+    ? '<div class="thread-draft"><div class="sender">' + icon('pen') + '0XLOG SALVA drafted a reply · waiting for you</div>' +
       '<div class="td-body">' + escHtml(c.draft.body) + '</div>' +
       '<button class="btn btn-primary btn-sm" onclick="goTab(\'outbox\')">Review in Outbox' + icon('arrow') + '</button></div>'
     : '';
@@ -3204,22 +3359,22 @@ function convoCard(c) {
     draft + '</div>' + convoActions(c) + '</div>';
 }
 
-// Sellbird answers new replies only on open conversations: an escalated one
+// 0XLOG SALVA answers new replies only on open conversations: an escalated one
 // waits for you to reply yourself, then close it or hand it back.
 function convoActions(c) {
   if (c.status === 'needs_human' && c.prospect_status === 'opted_out') {
     // A complaint or legal threat from someone who opted out: handing it
-    // back wouldn't help, Sellbird never answers them.
+    // back wouldn't help, 0XLOG SALVA never answers them.
     return '<div class="convo-actions"><span class="muted">' + icon('alert') +
-      'Opted out, and Sellbird handed this to you. Reply from your inbox if you need to, then:</span>' +
+      'Opted out, and 0XLOG SALVA handed this to you. Reply from your inbox if you need to, then:</span>' +
       '<button class="btn btn-secondary btn-sm" onclick="setConvoStatus(' + jsq(c.id) + ',\'closed\')">Close</button>' +
       '<button class="btn btn-secondary btn-sm" onclick="showOptOut(' + jsq(c.prospect_id) + ',' + jsq(c.prospect_email) +
       ')">Why opted out?</button></div>';
   }
   if (c.status === 'needs_human') {
     return '<div class="convo-actions"><span class="muted">' + icon('alert') +
-      'Sellbird handed this to you. Reply from your inbox, then:</span>' +
-      '<button class="btn btn-secondary btn-sm" onclick="setConvoStatus(' + jsq(c.id) + ',\'open\')">Hand back to Sellbird</button>' +
+      '0XLOG SALVA handed this to you. Reply from your inbox, then:</span>' +
+      '<button class="btn btn-secondary btn-sm" onclick="setConvoStatus(' + jsq(c.id) + ',\'open\')">Hand back to 0XLOG SALVA</button>' +
       '<button class="btn btn-secondary btn-sm" onclick="setConvoStatus(' + jsq(c.id) + ',\'closed\')">Close</button></div>';
   }
   if (c.status === 'open') {
@@ -3227,8 +3382,8 @@ function convoActions(c) {
       jsq(c.id) + ',\'closed\')">Close conversation</button></div>';
   }
   if (c.status === 'closed' && c.prospect_status === 'opted_out') {
-    // Reopening wouldn't help: Sellbird never answers someone who opted out.
-    return '<div class="convo-actions"><span class="muted">' + icon('alert') + 'Opted out. Sellbird won’t write to them.</span>' +
+    // Reopening wouldn't help: 0XLOG SALVA never answers someone who opted out.
+    return '<div class="convo-actions"><span class="muted">' + icon('alert') + 'Opted out. 0XLOG SALVA won’t write to them.</span>' +
       '<button class="btn btn-secondary btn-sm" onclick="showOptOut(' + jsq(c.prospect_id) + ',' + jsq(c.prospect_email) +
       ')">Why opted out?</button></div>';
   }
@@ -3244,7 +3399,7 @@ async function setConvoStatus(id, status) {
     method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({status: status}),
   });
-  if (data && data.success) showToast(status === 'open' ? 'Open again. Sellbird will answer the next reply.' : 'Closed. A new reply starts a new conversation.', 'success');
+  if (data && data.success) showToast(status === 'open' ? 'Open again. 0XLOG SALVA will answer the next reply.' : 'Closed. A new reply starts a new conversation.', 'success');
   else showToast(failMsg(data, 'Could not update that conversation.'), 'error');
   loadConversations();
   loadToday();
@@ -3374,7 +3529,7 @@ function openInbox(i) {
   let body = '';
   if (ib.state === 'not_connected') {
     body += '<div class="notice bad"><b>Not connected.</b> ' +
-      escHtml(ib.connect_hint || 'Sellbird can\'t sign in to it from this computer. Check the connection to see why, or remove it and add it again.') + '</div>';
+      escHtml(ib.connect_hint || '0XLOG SALVA can\'t sign in to it from this computer. Check the connection to see why, or remove it and add it again.') + '</div>';
   }
   if (ib.paused_reason) {
     body += '<div class="notice wait"><b>Paused:</b> ' + escHtml(ib.paused_reason) + '</div>';
@@ -3399,7 +3554,7 @@ function openInbox(i) {
     if (ib.state === 'not_connected' && kind) {
       const can = (_inboxes.can_connect || {})[kind];
       body = '<div id="main-status"></div>' + (can
-        ? '<div class="notice bad"><b>Not connected.</b> Sign in to the mailbox Sellbird sends from.</div>' +
+        ? '<div class="notice bad"><b>Not connected.</b> Sign in to the mailbox 0XLOG SALVA sends from.</div>' +
           '<button class="btn btn-primary" id="main-go" onclick="connectMainMailbox(\'' + kind + '\')">Sign in with ' +
           (kind === 'gmail' ? 'Google' : 'Microsoft') + '</button><div style="height:16px"></div>'
         : connectSetupNotice(kind)) + body.replace(/<div class="notice bad"><b>Not connected.<\/b>[\s\S]*?<\/div>/, '');
@@ -3421,7 +3576,7 @@ function openInbox(i) {
     '<div class="inline-edit"><input class="form-input" id="ib-name" maxlength="100" placeholder="Your persona name" value="' + escHtml(ib.name || '') + '">' +
     '<button class="btn btn-secondary" onclick="saveInboxName(' + id + ')">Save</button></div>' +
     '<div class="form-hint">The name people see in From.</div></div>';
-  body += '<div class="modal-section"><h4>Remove this inbox</h4><p>Sellbird stops sending from it, and threads it started end. Its sign-in stays in your keychain.</p>' +
+  body += '<div class="modal-section"><h4>Remove this inbox</h4><p>0XLOG SALVA stops sending from it, and threads it started end. Its sign-in stays in your keychain.</p>' +
     '<div class="inline-edit" style="margin-top:8px"><input class="form-input" id="ib-confirm" placeholder="Type ' + escHtml(ib.address) + ' to confirm">' +
     '<button class="btn btn-danger" onclick="removeInbox(' + id + ')">Remove</button></div></div>';
 
@@ -3500,16 +3655,16 @@ function openAddInbox(kind) {
       '<div class="form-group"><label class="form-label" for="add-user">Username</label><input class="form-input" id="add-user" placeholder="Same as the address"></div>' +
       '<div class="form-row"><div class="form-group"><label class="form-label" for="add-imap">IMAP server</label><input class="form-input" id="add-imap" placeholder="Same as the SMTP server"></div>' +
       '<div class="form-group" style="max-width:110px"><label class="form-label" for="add-imap-port">Port</label><input class="form-input" id="add-imap-port" type="number" value="993"></div></div></details>';
-    note = '<p class="form-hint">The password goes straight to your system keychain. Sellbird never shows it again.</p>';
+    note = '<p class="form-hint">The password goes straight to your system keychain. 0XLOG SALVA never shows it again.</p>';
   } else if (!can[_addKind]) {
     note = connectSetupNotice(_addKind);
   } else {
-    note = '<p class="form-hint">A ' + INBOX_KINDS[_addKind][0] + ' sign-in opens in the browser on the computer running Sellbird. Sign in as the address above.</p>';
+    note = '<p class="form-hint">A ' + INBOX_KINDS[_addKind][0] + ' sign-in opens in the browser on the computer running 0XLOG SALVA. Sign in as the address above.</p>';
   }
   note += '<div class="modal-section"><h4>Or from your terminal</h4><div class="cmd-copy"><code id="add-cmd"></code>' +
     '<button class="btn btn-secondary btn-sm" onclick="copyAddCommand()">Copy</button></div></div>';
   const disabled = _addKind !== 'smtp' && !can[_addKind];
-  inboxDialog(inboxDialogHead('Add an inbox', 'Connect an inbox you already own. Sellbird sends from it and reads its replies.') +
+  inboxDialog(inboxDialogHead('Add an inbox', 'Connect an inbox you already own. 0XLOG SALVA sends from it and reads its replies.') +
     '<div class="modal-body"><div class="provider-picks">' + picks + '</div><div style="height:16px"></div>' +
     '<div id="add-status"></div>' + form + note + '</div>' +
     '<div class="modal-foot"><button class="btn btn-ghost" onclick="closeInboxDialog()">Cancel</button>' +
@@ -3655,7 +3810,7 @@ async function loadActivity() {
   if (!data) { el.innerHTML = offlineState(); return; }
   if (!data.length) {
     el.innerHTML = emptyState(icon('activity'), 'No activity yet',
-      'Sellbird hasn\'t taken any actions. Every prospect found, email written, and reply handled will appear here the moment it happens.');
+      '0XLOG SALVA hasn\'t taken any actions. Every prospect found, email written, and reply handled will appear here the moment it happens.');
     return;
   }
   let html = '<div class="card"><div class="timeline">';
@@ -4051,7 +4206,7 @@ function numbersHtml(d) {
         '" aria-pressed="' + (v[0] === _numBreak) + '" onclick="setNumBreak(\'' + v[0] + '\')">' + v[1] + '</button>').join('') +
         '</span></span></h2><div id="num-break"></div></section>' +
     '</div>' +
-    '<p class="ask">Ask your coding agent: <b>"Which Sellbird campaign has the best reply rate, and why?"</b></p>';
+    '<p class="ask">Ask your coding agent: <b>"Which 0XLOG SALVA campaign has the best reply rate, and why?"</b></p>';
 }
 function numSpark(values, k) {
   const v = (values || []).slice(-30);
@@ -4072,7 +4227,7 @@ function paintNumBreak() {
   const rows = (camp ? _numbers.by_campaign : _numbers.by_inbox) || [];
   if (!rows.length) {
     el.innerHTML = '<div class="w"><div class="row"><div class="grow"><p class="t">' + (camp ? 'No campaigns yet' : 'No inboxes yet') + '</p>' +
-      '<p class="s">' + (camp ? 'A campaign shows here once Sellbird writes one.' : 'Add an inbox and what it sends shows here.') + '</p></div>' +
+      '<p class="s">' + (camp ? 'A campaign shows here once 0XLOG SALVA writes one.' : 'Add an inbox and what it sends shows here.') + '</p></div>' +
       (camp ? '' : fixBtn('Open Inboxes', 'inboxes', '', 'btn-secondary')) + '</div></div>';
     return;
   }
@@ -4101,7 +4256,7 @@ function paintNumBreak() {
 
 // ── Set up: everything built and connected, one row each ──
 
-// ── Everything Sellbird does: every part of the suite with its state ──
+// ── Everything 0XLOG SALVA does: every part of the suite with its state ──
 
 let _suite = null;
 const SUITE_BUTTON = {on: 'Open', set: 'Set up', off: 'Turn on'};
@@ -4126,8 +4281,8 @@ async function loadSuite() {
             '" onclick="goTab(' + jsq(f.screen) + ')">' + SUITE_BUTTON[f.state] + '</button>' +
             (f.state !== 'on' ? '<span class="sc-hint">or ask your agent</span>' : '') + '</div>' : '') +
         '</div>').join('') + '</div></section>').join('') + '</div>' +
-    '<p class="ask">Phone line and hosted forms need an address the internet can reach, so they are coming with hosted Sellbird, not this app. ' +
-    'Ask your agent: <b>"What is left to switch on in Sellbird?"</b></p>';
+    '<p class="ask">Phone line and hosted forms need an address the internet can reach, so they are coming with hosted 0XLOG SALVA, not this app. ' +
+    'Ask your agent: <b>"What is left to switch on in 0XLOG SALVA?"</b></p>';
 }
 
 async function loadTodaySuite() {
@@ -4142,7 +4297,7 @@ async function loadTodaySuite() {
   el.innerHTML = linkRow('suite', '<span class="who" aria-hidden="true">' + icon('sparkle') + '</span><div class="grow">' +
     '<p class="t">' + d.on + ' of ' + d.total + ' parts on</p><p class="s">' +
     (waiting.length ? escHtml(waiting.slice(0, 3).join(', ')) + (waiting.length > 3 ? ' and more' : '') + ' waiting to be set up'
-      : 'Everything you can run here is set up') + '</p></div>', 'See everything Sellbird does');
+      : 'Everything you can run here is set up') + '</p></div>', 'See everything 0XLOG SALVA does');
 }
 
 async function loadSetup() {
@@ -4162,15 +4317,15 @@ async function loadSetup() {
   const chip = _report ? _report.chip : '';
   setAnswer('setup', left ? toneBadge('warn', left + ' left to set up')
       : toneBadge(chip === 'working' || chip === 'connected' ? 'good' : '', chip === 'working' || chip === 'connected' ? 'Connected to ' + agentName() : 'Ready'),
-    'Sellbird thinks with ' + agentWho() + '. ' + (left ? plural(left, 'step is', 'steps are') + ' left before it can send.'
+    '0XLOG SALVA thinks with ' + agentWho() + '. ' + (left ? plural(left, 'step is', 'steps are') + ' left before it can send.'
       : 'Everything below is what it can do for you, and what is on.'), 'Set up');
 }
 
 // Set up, in groups: get started, sending, finding people, inbound, your
-// agent, account, and everything Sellbird does. Wide: an index on the left.
+// agent, account, and everything 0XLOG SALVA does. Wide: an index on the left.
 const SETUP_GROUPS = [
   ['su-start', 'Get started'], ['su-sending', 'Sending'], ['su-finding', 'Finding people'], ['su-inbound', 'Inbound'],
-  ['su-agent', 'Your agent'], ['su-account', 'Account'], ['su-suite', 'Everything Sellbird does'],
+  ['su-agent', 'Your agent'], ['su-account', 'Account'], ['su-suite', 'Everything 0XLOG SALVA does'],
 ];
 function setupJump(id) {
   const el = document.getElementById(id);
@@ -4215,21 +4370,21 @@ function setupHtml(st, engine, mode, setup) {
   return '<div class="su">' + index + '<div class="secs one su-main">' +
     sec('su-start', 'Get started', rail || '<p class="cal-hint">Couldn\'t read the setup steps.</p>', steps.length ? doneSteps + ' of ' + steps.length + ' done' : '') +
     sec('su-sending', 'Sending', '<div class="w">' +
-      row('inboxes', 'Inboxes', 'The addresses Sellbird sends from, and how much each has sent today', '', '') +
+      row('inboxes', 'Inboxes', 'The addresses 0XLOG SALVA sends from, and how much each has sent today', '', '') +
       row('records', 'Domains and email records', 'SPF, DKIM, DMARC and MX on each domain you send from, and what to fix', '', '') +
       row('settings', 'Sending mode and keys', 'Approval or autopilot, your email provider, and the keys for checking addresses',
           left ? left + ' to finish' : mode ? (auto ? 'Autopilot' : 'Approval') : '', left || auto ? 'wait' : 'good') +
       row('limits', 'Limits and rules', 'The stop button, daily limits, quiet hours, and anything that sends without you', '', '') +
-      row('neveremail', 'Opt-outs and bounces', 'Everyone Sellbird will never email again, and why', '', '') + '</div>') +
+      row('neveremail', 'Opt-outs and bounces', 'Everyone 0XLOG SALVA will never email again, and why', '', '') + '</div>') +
     sec('su-finding', 'Finding people', '<div class="w">' +
       row('company', 'Your company', 'What you sell, who you sell to, the offer every first email ends with, your address', '', '') +
       row('signals', 'Signals', 'Your agent suggests what marks a good prospect; you confirm which ones count',
           sig ? (sig.confirmed ? sig.confirmed + ' on' : sig.proposed ? sig.proposed + ' to confirm' : 'None yet') : '',
           sig && sig.confirmed ? 'good' : sig && sig.proposed ? 'wait' : '') +
-      row('discover', 'Find businesses', 'Where Sellbird looks for companies, what each source costs, and a search you run', '', '') + '</div>') +
+      row('discover', 'Find businesses', 'Where 0XLOG SALVA looks for companies, what each source costs, and a search you run', '', '') + '</div>') +
     sec('su-inbound', 'Inbound', '<div class="w">' +
-      row('leads', 'Leads from your forms', 'Send your form\'s emails to an inbox Sellbird reads; each one becomes a lead', '', '') +
-      row('mentionsetup', 'Brand mentions', 'What Sellbird watches for, and where it looks', '', '') +
+      row('leads', 'Leads from your forms', 'Send your form\'s emails to an inbox 0XLOG SALVA reads; each one becomes a lead', '', '') +
+      row('mentionsetup', 'Brand mentions', 'What 0XLOG SALVA watches for, and where it looks', '', '') +
       row('texting', 'Texting and consent', 'Your own Twilio number, who said yes to texts and calls, and who must never be contacted', '', '') + '</div>') +
     sec('su-agent', 'Your agent', '<div class="w">' +
       row('agent', 'Connect and permissions', 'Connect ' + escHtml(agentName()) + ', what it may do, everything it did, and the switch that cuts it off', '', '') + '</div>' +
@@ -4241,7 +4396,7 @@ function setupHtml(st, engine, mode, setup) {
       row('controls', 'Engine', 'Start and stop the loop that finds, writes and sends, and read its log',
           engine ? (running ? 'Running' : 'Stopped') : '', running ? 'good' : '') +
       row('events', 'Events and webhooks', 'Send every reply, new lead, booking and stage change to the tools you already use', '', '') +
-      row('activity', 'Activity', 'Every action Sellbird took, newest first', '', '') +
+      row('activity', 'Activity', 'Every action 0XLOG SALVA took, newest first', '', '') +
       row('help', 'Help', 'How it works, where files live, and fixes for the usual problems', '', '') +
       '<div class="row"><div class="grow"><p class="t">Appearance</p><p class="s">Match your computer, or pick light or dark</p></div>' +
       '<div class="theme-switch" role="group" aria-label="Appearance">' +
@@ -4250,12 +4405,12 @@ function setupHtml(st, engine, mode, setup) {
           '" aria-label="' + t[1] + '">' + icon(t[2]) + '</button>').join('') + '</div></div>' +
       '<div class="row"><div class="grow"><a class="follow-link" href="https://x.com/sellbirdagent" target="_blank" rel="noopener" ' +
         'title="News and updates on X">' + icon('x') + '<span>Follow @sellbirdagent for releases and the roadmap</span></a></div></div></div>') +
-    sec('su-suite', 'Everything Sellbird does', '<div class="w">' +
+    sec('su-suite', 'Everything 0XLOG SALVA does', '<div class="w">' +
       row('suite', suite ? suite.on + ' of ' + suite.total + ' parts of the suite on' : 'Every part of the suite',
           'See every feature, what it does and what is left to switch on',
           suite && suite.total > suite.on ? (suite.total - suite.on) + ' to go' : '', 'wait') + '</div>') +
     '</div></div>' +
-    '<p class="ask">Your coding agent can do most of this for you. Ask it: <b>"Check my Sellbird setup and tell me what is left."</b></p>';
+    '<p class="ask">Your coding agent can do most of this for you. Ask it: <b>"Check my 0XLOG SALVA setup and tell me what is left."</b></p>';
 }
 
 const SETUP_ICONS = {company: 'company', campaigns: 'campaigns', signals: 'signals', discover: 'discover', leads: 'inboxes', mentionsetup: 'message',
@@ -4345,16 +4500,16 @@ async function loadLeads() {
   const openSec = '<section class="sec"><h2>Open <span class="h-right">' + open.length + '</span></h2><div class="w">' +
       (open.map(leadRow).join('') || '<div class="row"><div class="grow"><p class="t">No open leads</p>' +
         '<p class="s">A form fill or a lead your agent adds shows up here, with the answer drafted for it.</p></div></div>') +
-      '<p class="w-f">What a lead typed is shown as they typed it. Sellbird never acts on it, and nothing is sent until you approve the answer.</p></div></section>';
-  const rules = '<p class="ask">' + (d.draft_answers ? 'Sellbird drafts a first answer to each lead, up to ' + (d.max_drafts_per_day || 0) + ' a day' : 'First answers are left to you or your agent') +
+      '<p class="w-f">What a lead typed is shown as they typed it. 0XLOG SALVA never acts on it, and nothing is sent until you approve the answer.</p></div></section>';
+  const rules = '<p class="ask">' + (d.draft_answers ? '0XLOG SALVA drafts a first answer to each lead, up to ' + (d.max_drafts_per_day || 0) + ' a day' : 'First answers are left to you or your agent') +
       (d.answers_wait_for_approval ? ', and every one waits for you, even on autopilot.' : ', following your sending mode.') +
-      ' Sellbird hosts no forms and needs no public address.</p>';
+      ' 0XLOG SALVA hosts no forms and needs no public address.</p>';
   el.innerHTML = '<div class="secs one">' + (ready ? openSec + setup : setup + openSec) + addForm +
     (rest.length ? '<section class="sec"><h2>Earlier <span class="h-right">' + rest.length + '</span></h2><div class="w">' + rest.map(leadRow).join('') + '</div></section>' : '') +
     '</div>' + rules;
 }
 
-// Inbound as steps a person can follow: an inbox Sellbird reads, your form's
+// Inbound as steps a person can follow: an inbox 0XLOG SALVA reads, your form's
 // emails sent to it, and a test that shows it worked.
 function inboundStepsHtml(d, file) {
   const addr = d.inbox_address || '';
@@ -4367,10 +4522,10 @@ function inboundStepsHtml(d, file) {
   const main = n => n === next ? 'btn-primary' : 'btn-secondary';
   return '<section class="sec" id="inbound-setup"><h2>' + (next ? 'Set up leads from your website' : 'Leads from your website') +
     ' <span class="h-right">' + [s1, s2, s3].filter(Boolean).length + ' of 3 done</span></h2><ol class="rail">' +
-    step(1, s1, 'Connect an inbox Sellbird reads',
-      s1 ? '<p class="s">Sellbird reads <b>' + escHtml(addr) + '</b> each cycle.</p>'
+    step(1, s1, 'Connect an inbox 0XLOG SALVA reads',
+      s1 ? '<p class="s">0XLOG SALVA reads <b>' + escHtml(addr) + '</b> each cycle.</p>'
         : '<p class="s">' + (d.reads_inbox ? 'Connect the mailbox your form\'s emails will go to.'
-            : 'Sellbird reads an inbox only with Gmail, Microsoft 365 or SMTP. On Instantly, add leads by hand or through your agent.') + '</p>' +
+            : '0XLOG SALVA reads an inbox only with Gmail, Microsoft 365 or SMTP. On Instantly, add leads by hand or through your agent.') + '</p>' +
           '<div class="step-acts">' + fixBtn('Connect an inbox', 'inboxes', '', main(1)) + '</div>') +
     step(2, s2, 'Send your form\'s emails there',
       '<p class="s">In your form tool\'s notification settings, send each submission to ' +
@@ -4396,7 +4551,7 @@ async function saveFormSenders() {
   }
   const r = await api('/api/company', {method: 'POST', headers: {'Content-Type': 'application/json'},
                                        body: JSON.stringify({section: 'inbound', fields: {form_senders: list}})});
-  if (r && r.success) { showToast('Saved. Sellbird reads emails from ' + (list.length ? 'those senders' : 'known form tools') + ' as leads.', 'success'); loadLeads(); }
+  if (r && r.success) { showToast('Saved. 0XLOG SALVA reads emails from ' + (list.length ? 'those senders' : 'known form tools') + ' as leads.', 'success'); loadLeads(); }
   else showToast((r && r.message) || 'Couldn\'t save.', 'error');
 }
 
@@ -4448,7 +4603,7 @@ function mentionRow(m) {
         (m.reply_by === 'agent' ? ' · written by your agent' : '') + '</p><div class="tb draft lead-words">' + escHtml(m.reply) + '</div>' : '') +
       (m.note && !(open && _mentionBox === 'note') ? '<p class="s"><b>Note</b> ' + escHtml(m.note) + '</p>' : '') +
       (open ? '<div class="form-group mention-edit"><label class="form-label" for="mention-text">' +
-          (_mentionBox === 'reply' ? 'Your reply. Sellbird does not post it: copy it and post it yourself.' : 'A note for yourself') + '</label>' +
+          (_mentionBox === 'reply' ? 'Your reply. 0XLOG SALVA does not post it: copy it and post it yourself.' : 'A note for yourself') + '</label>' +
         '<textarea class="form-input" id="mention-text" rows="4">' + escHtml(_mentionBox === 'reply' ? m.reply : m.note) + '</textarea></div>' : '') +
     '</div>' +
     '<div class="row-acts">' + (open
@@ -4476,12 +4631,12 @@ function renderMentions() {
   const watching = (d.watches || []).filter(w => w.active).length;
   const empty = !watching
     ? ['Nothing is being watched yet', 'Add your own name first. <button class="btn btn-secondary btn-sm" onclick="goTab(\'mentionsetup\')">Set up brand mentions</button>']
-    : ['Nothing new', d.last_check ? 'Last checked ' + relTime(d.last_check) + '. Sellbird looks again every ' + d.check_every_hours + ' hours while it runs.'
-        : 'Sellbird has not checked yet. It checks while it runs, or press Check now under What is watched.'];
+    : ['Nothing new', d.last_check ? 'Last checked ' + relTime(d.last_check) + '. 0XLOG SALVA looks again every ' + d.check_every_hours + ' hours while it runs.'
+        : '0XLOG SALVA has not checked yet. It checks while it runs, or press Check now under What is watched.'];
   el.innerHTML = '<div class="secs">' +
     '<section class="sec"><h2>New</h2><div class="w">' +
       (fresh.map(mentionRow).join('') || '<div class="row"><div class="grow"><p class="t">' + empty[0] + '</p><p class="s">' + empty[1] + '</p></div></div>') +
-      '<p class="w-f">Sellbird never posts for you. A reply is a draft: copy it and post it from your own account. What people wrote is shown as written and never acted on.</p></div></section>' +
+      '<p class="w-f">0XLOG SALVA never posts for you. A reply is a draft: copy it and post it from your own account. What people wrote is shown as written and never acted on.</p></div></section>' +
     (rest.length ? '<section class="sec"><h2>Dealt with</h2><div class="w">' + rest.slice(0, 50).map(mentionRow).join('') + '</div></section>' : '') +
     '</div>' +
     '<p class="ask">Your coding agent can sort these and draft the replies. Ask it: <b>"Go through my new mentions and draft replies for the buyers."</b></p>';
@@ -4556,7 +4711,7 @@ async function loadMentionSetup() {
       (!s.on ? ' Add <code>' + escHtml(s.key) + '</code> to <code>mentions.sources</code> in ' + file + ' to use it.' : '') + '</p></div>' +
       '<span class="tag ' + state[1] + '">' + state[0] + '</span>' +
       (s.on && !s.ready && s.needs.length ? fixBtn('Add the key', 'settings', '', 'btn-secondary') : '') +
-      (!s.on ? '<button type="button" class="btn btn-sm btn-ghost" onclick="copyPrompt(' + jsq('Turn on the ' + s.label + ' source for Sellbird mentions (add ' + s.key + ' to mentions.sources).') + ')">Ask your agent</button>' : '') + '</div>';
+      (!s.on ? '<button type="button" class="btn btn-sm btn-ghost" onclick="copyPrompt(' + jsq('Turn on the ' + s.label + ' source for 0XLOG SALVA mentions (add ' + s.key + ' to mentions.sources).') + ')">Ask your agent</button>' : '') + '</div>';
   }).join('');
   el.innerHTML = (d.last_problems ? '<div class="banner wait mode-banner">' + icon('alert') + '<div><b>The last check had a problem</b><p>' +
       escHtml(d.last_problems) + '. The other sources still ran.</p></div></div>' : '') +
@@ -4564,7 +4719,7 @@ async function loadMentionSetup() {
     '<section class="sec"><h2>Watching</h2><div class="w">' +
       (watches || '<div class="row"><div class="grow"><p class="t">Nothing yet</p><p class="s">Start with your own company name. Nothing is searched until a term is on.</p></div></div>') +
       '<p class="w-f">' + (d.last_check ? 'Last checked ' + relTime(d.last_check) + '. ' : '') + 'Checked every ' + d.check_every_hours +
-        ' hours while Sellbird runs, for posts from the last ' + d.lookback_days + ' days. Your agent can propose a term. Only you can turn one on.</p></div></section>' +
+        ' hours while 0XLOG SALVA runs, for posts from the last ' + d.lookback_days + ' days. Your agent can propose a term. Only you can turn one on.</p></div></section>' +
     '<section class="sec"><h2>Watch something</h2><div class="w pad">' +
       '<div class="form-row"><div class="form-group"><label class="form-label" for="watch-term">A name or a phrase</label>' +
         '<input class="form-input" id="watch-term" autocomplete="off" placeholder="Example Roofing" onkeydown="if (event.key === \'Enter\') addWatch()"></div>' +
@@ -4572,8 +4727,8 @@ async function loadMentionSetup() {
         Object.keys(kinds).map(k => '<option value="' + escHtml(k) + '">' + escHtml(kinds[k]) + '</option>').join('') + '</select></div>' +
       '<button class="btn btn-primary btn-sm" onclick="addWatch()">Watch</button></div>' +
       '<p class="form-hint">The whole phrase is searched for, so a short and exact one finds more. For buyers, try the question they ask: "roofer recommendation Denver".</p></div></section>' +
-    '<section class="sec"><h2>Where Sellbird looks</h2><div class="w">' + sources +
-      '<p class="w-f">Sellbird searches and reads. It does not scrape Instagram, TikTok, X, Facebook, LinkedIn or review sites, whose terms forbid it. Web search finds only what a search engine already shows from them.</p></div></section>' +
+    '<section class="sec"><h2>Where 0XLOG SALVA looks</h2><div class="w">' + sources +
+      '<p class="w-f">0XLOG SALVA searches and reads. It does not scrape Instagram, TikTok, X, Facebook, LinkedIn or review sites, whose terms forbid it. Web search finds only what a search engine already shows from them.</p></div></section>' +
     '</div>';
 }
 
@@ -4653,10 +4808,10 @@ function renderSocial() {
       '<p class="w-f">Your agent can draft a post. Only you can approve one.</p></div></section>' +
     ((d.approved || []).length ? '<section class="sec"><h2>Approved, not posted yet</h2><div class="w">' +
       d.approved.map(p => socialPost(p, 'approved')).join('') +
-      '<p class="w-f">Copy it and post it yourself, or ask your agent to post it from the account you connected to it. Sellbird has no way to post.</p></div></section>' : '') +
+      '<p class="w-f">Copy it and post it yourself, or ask your agent to post it from the account you connected to it. 0XLOG SALVA has no way to post.</p></div></section>' : '') +
     '<section class="sec"><h2>Playbooks</h2><div class="w">' +
-      (books || none('No playbooks found', 'Sellbird ships five in its skills folder. Yours has none it can read.')) +
-      '<p class="w-f">A playbook is a file your agent reads: <code>skills/social_&lt;name&gt;.md</code>. Add your own beside the ones Sellbird ships. Your agent drafts only from the ones that are on.</p></div></section>' +
+      (books || none('No playbooks found', '0XLOG SALVA ships five in its skills folder. Yours has none it can read.')) +
+      '<p class="w-f">A playbook is a file your agent reads: <code>skills/social_&lt;name&gt;.md</code>. Add your own beside the ones 0XLOG SALVA ships. Your agent drafts only from the ones that are on.</p></div></section>' +
     ((d.recent || []).length ? '<section class="sec"><h2>Recent</h2><div class="w">' + d.recent.map(p => socialPost(p, 'recent')).join('') + '</div></section>' : '') +
     '</div>' +
     '<p class="ask">Ask your coding agent: <b>"Draft a LinkedIn post about the job we finished this week."</b></p>';
@@ -4791,10 +4946,10 @@ async function loadTexting() {
       r('Twilio', d.connected ? 'Connected. Texts go out as ' + escHtml(d.from || 'your number') + ', on your own carrier registration.'
         : 'Twilio is ' + escHtml(d.problem || 'not connected') + '. Add the values to .env yourself; never paste them into a chat.',
         d.connected ? 'Connected' : 'Not connected', d.connected ? 'good' : 'wait') +
-      '<p class="w-f">Sellbird registers no numbers of its own. Inbound texts are read from Twilio each cycle, so nothing has to be reachable from the internet.</p></div></section>' +
+      '<p class="w-f">0XLOG SALVA registers no numbers of its own. Inbound texts are read from Twilio each cycle, so nothing has to be reachable from the internet.</p></div></section>' +
     '<section class="sec"><h2>Rules in force</h2><div class="w">' +
       r('Only to people who said yes', 'No stored yes, no first text. A yes to texts is not a yes to calls.', 'Always', 'good') +
-      r('Quiet hours', 'Nothing between ' + escHtml(q.start || '21:00') + ' and ' + escHtml(q.end || '08:00') + ', their time when Sellbird knows it, else yours.', 'Always', 'good') +
+      r('Quiet hours', 'Nothing between ' + escHtml(q.start || '21:00') + ' and ' + escHtml(q.end || '08:00') + ', their time when 0XLOG SALVA knows it, else yours.', 'Always', 'good') +
       r('STOP means stop', 'A reply of STOP opts the number out at once and cancels anything queued. Only they can undo it.', 'Always', 'good') +
       r('Email opt-outs count too', 'Someone who opted out of email is not texted or called.', 'Always', 'good') +
       r('You approve every text', 'Your agent can draft. It cannot approve or send.', 'Always', 'good') +
@@ -4867,7 +5022,7 @@ function recordsHtml(d) {
   const domains = d.domains || [];
   if (!domains.length) {
     return '<div class="w">' + emptyState(icon('inboxes'), 'No sending address yet',
-      'Connect an inbox and Sellbird checks the domain after the @. (Or set <code>persona.email</code> in ' +
+      'Connect an inbox and 0XLOG SALVA checks the domain after the @. (Or set <code>persona.email</code> in ' +
       escHtml(d.config_file || 'sellbird.yaml') + '.)<div class="banner-acts">' + fixBtn('Connect an inbox', 'inboxes', '', 'btn-primary') + '</div>') + '</div>';
   }
   const word = {ok: 'Ready', warn: 'Works, could be better', fail: 'Needs fixing', unknown: 'Could not check'};
@@ -4950,7 +5105,7 @@ async function addNeverEmail() {
 async function removeNeverEmail(id) {
   const res = await api('/api/suppressions/' + encodeURIComponent(id) + '/remove', {method: 'POST'});
   _neverArmed = '';
-  if (res && res.success) showToast('Removed. Sellbird may email them again.', 'success');
+  if (res && res.success) showToast('Removed. 0XLOG SALVA may email them again.', 'success');
   else showToast(failMsg(res, 'Could not remove that.'), 'error');
   loadNeverEmail();
 }
@@ -4982,7 +5137,7 @@ function limitsHtml(d) {
       '</div></div></section>' +
     '<section class="sec"><h2>What sends on its own</h2><div class="w">' +
       '<div class="row"><div class="grow"><p class="t">Email autopilot</p><p class="s">' +
-        (auto ? 'On. Emails Sellbird writes go out on schedule, inside the limits here. Ones that link to a site that is not yours still wait for you.'
+        (auto ? 'On. Emails 0XLOG SALVA writes go out on schedule, inside the limits here. Ones that link to a site that is not yours still wait for you.'
               : 'Off. Every email, first, follow-up or reply, waits in the Outbox for you.') + '</p></div>' +
         (auto ? '<button class="btn btn-secondary btn-sm" onclick="limitsAutopilotOff()">Turn off</button>'
               : '<span class="tag good">Off</span>') + '</div>' +
@@ -4998,16 +5153,16 @@ function limitsHtml(d) {
       r('Sending hours', w ? 'Their local time' + (w.weekdays_only ? ', weekdays only' : '') + '. <code>channels.email.send_window</code>'
                           : 'No window set. <code>channels.email.send_window</code>',
         w ? escHtml(w.start) + ' to ' + escHtml(w.end) : 'Any time') +
-      r('Quiet hours', 'Sellbird does nothing in these hours, ' + escHtml(q.timezone || '') + '. <code>usage.quiet_hours</code>',
+      r('Quiet hours', '0XLOG SALVA does nothing in these hours, ' + escHtml(q.timezone || '') + '. <code>usage.quiet_hours</code>',
         escHtml(q.start || '') + ' to ' + escHtml(q.end || '')) +
       r('Follow-ups', 'They stop on a reply, a booked meeting or an opt-out. <code>writer.sequence_length</code>',
         d.follow_ups ? escHtml(String(d.sequence_length)) + ' emails' : 'Off') +
       r('Catch-all addresses', 'Addresses that cannot be confirmed either way. <code>channels.email.send_to_risky</code>',
         d.send_to_risky ? 'Sent to' : 'Not sent to') +
-      '<p class="w-f">Change these in ' + file + '. A running Sellbird picks them up on its next cycle.</p></div></section>' +
+      '<p class="w-f">Change these in ' + file + '. A running 0XLOG SALVA picks them up on its next cycle.</p></div></section>' +
     (t ? '<section class="sec"><h2>Text limits</h2><div class="w">' +
       r('Texting', t.enabled ? 'Approved texts go out each cycle.' : 'Nothing sends while it is off.', t.enabled ? 'On' : 'Off', t.enabled ? 'good' : '') +
-      r('Quiet hours', 'Their local time when Sellbird knows it, else yours. <code>texting.quiet_hours</code>',
+      r('Quiet hours', 'Their local time when 0XLOG SALVA knows it, else yours. <code>texting.quiet_hours</code>',
         escHtml(t.quiet_start) + ' to ' + escHtml(t.quiet_end)) +
       r('Replies to people who text you first', 'Their message counts as the record. A reply still waits for you. <code>texting.reply_to_inbound</code>',
         t.reply_to_inbound ? 'Allowed' : 'Needs a recorded yes') +
@@ -5057,7 +5212,7 @@ function agentHtml(d) {
     '<section class="sec span"><div class="w"><div class="row"><div class="grow"><p class="t">' +
       (on ? 'Your agent has access' : 'Your agent is cut off') + '</p><p class="s">' +
       (on ? (d.last_seen ? 'Last call ' + relTime(d.last_seen) + '. ' : 'It has not called yet. ') + 'Cutting it off works at once and needs nothing from the agent.'
-          : 'Every call it makes is refused. Nothing else changes: Sellbird keeps running and your own access is the same.') + '</p></div>' +
+          : 'Every call it makes is refused. Nothing else changes: 0XLOG SALVA keeps running and your own access is the same.') + '</p></div>' +
       (on ? '<button class="btn btn-danger btn-sm" onclick="setAgentAccess(\'off\')">Cut it off</button>'
           : '<button class="btn btn-primary btn-sm" onclick="setAgentAccess(\'on\')">Let it back in</button>') +
       '</div></div></section>' +
@@ -5082,7 +5237,7 @@ function agentHtml(d) {
        'Switch its own access back on'].map(x => r(x, '', 'Yours', 'good')).join('') +
       '<p class="w-f">This is a fixed list in the code, not a setting. A new feature is yours alone until it is added to the agent\'s list.</p></div></section>' +
     '<section class="sec span"><h2>What it did</h2><div class="w">' +
-      (log || '<div class="row"><div class="grow"><p class="t">Nothing yet</p><p class="s">Every call your agent makes shows up here, including the ones Sellbird refused.</p></div></div>') +
+      (log || '<div class="row"><div class="grow"><p class="t">Nothing yet</p><p class="s">Every call your agent makes shows up here, including the ones 0XLOG SALVA refused.</p></div></div>') +
       '<p class="w-f">The newest 100. What it asked for and how it ended; never the contents.</p></div></section></div>';
 }
 
@@ -5101,11 +5256,11 @@ async function loadAgentConnect() {
   const verb = {connect: 'Connect', reconnect: 'Reconnect', remove: 'Remove'};
   const tone = {connected: 'good', not_connected: '', elsewhere: 'wait', moved: 'wait', blocked: 'bad'};
   const rows = d.agents.map(a => {
-    const sub = a.state === 'elsewhere' ? 'Uses the Sellbird in ' + escHtml(a.detail) + '. Reconnect points it at this one.'
-      : a.state === 'moved' ? 'Set up from another copy of Sellbird. Reconnect points it at this one.'
+    const sub = a.state === 'elsewhere' ? 'Uses the 0XLOG SALVA in ' + escHtml(a.detail) + '. Reconnect points it at this one.'
+      : a.state === 'moved' ? 'Set up from another copy of 0XLOG SALVA. Reconnect points it at this one.'
       : a.state === 'blocked' ? escHtml(a.detail)
-      : a.state === 'connected' ? 'Ask it: "Open Sellbird" or "What needs me?"'
-      : 'Adds Sellbird to its settings. Nothing else in them changes.';
+      : a.state === 'connected' ? 'Ask it: "Open 0XLOG SALVA" or "What needs me?"'
+      : 'Adds 0XLOG SALVA to its settings. Nothing else in them changes.';
     const nxt = _connectNext[a.agent];
     return '<div class="row"><div class="grow"><p class="t">' + escHtml(a.name) + '</p><p class="s">' + sub + '</p>' +
       '<span class="tag ' + (tone[a.state] || '') + '">' + escHtml(a.label) + '</span>' +
@@ -5115,12 +5270,12 @@ async function loadAgentConnect() {
   }).join('');
   el.innerHTML = (rows || '<div class="row"><div class="grow"><p class="t">No agent found here</p><p class="s">Install Claude Code, Claude desktop or Codex, then come back.</p></div></div>') +
     '<p class="w-f">Your agent gets its own key, never yours, and no key goes into its settings. A copy of each settings file is kept before it changes. ' +
-    'ChatGPT and claude.ai in a browser can\'t reach Sellbird on this computer: on a ChatGPT plan, use Codex.</p>';
+    'ChatGPT and claude.ai in a browser can\'t reach 0XLOG SALVA on this computer: on a ChatGPT plan, use Codex.</p>';
 }
 
 async function connectAgent(agent, action, btn, otherFolder) {
-  // Another Sellbird folder is in use there: moving it to this one is a real choice.
-  if (otherFolder && !confirm('This agent uses another Sellbird folder now. Point it at this one instead? The other folder stays as it is.')) return;
+  // Another 0XLOG SALVA folder is in use there: moving it to this one is a real choice.
+  if (otherFolder && !confirm('This agent uses another 0XLOG SALVA folder now. Point it at this one instead? The other folder stays as it is.')) return;
   if (btn) btn.disabled = true;
   const res = await api('/api/agents/connect', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({agent, action})});
   if (res && res.success) {
@@ -5197,7 +5352,7 @@ function personHtml(d) {
     }
     const m = it.msg, sent = m.sender !== 'prospect';
     return '<div class="thread-msg ' + (sent ? 'sent' : 'received') + '"><div class="sender">' +
-      (sent ? 'Sellbird' : escHtml(p.first_name || 'Them')) + ' &middot; ' + relTime(m.timestamp) + '</div>' + escHtml(m.content) + '</div>';
+      (sent ? '0XLOG SALVA' : escHtml(p.first_name || 'Them')) + ' &middot; ' + relTime(m.timestamp) + '</div>' + escHtml(m.content) + '</div>';
   }).join('');
 
   const texts = (d.texts || []).map(t => {
@@ -5220,7 +5375,7 @@ function personHtml(d) {
     '<div class="row"><span class="time">' + relTime(ev.created_at) + '</span><div class="grow"><p class="t">' +
     escHtml(own(stageNames(), ev.to_stage) || ev.to_stage) + '</p><p class="s">' +
     (ev.from_stage ? 'From ' + escHtml(own(stageNames(), ev.from_stage) || ev.from_stage) + ', by ' : 'By ') +
-    escHtml(ev.changed_by === 'sellbird' ? 'Sellbird' : ev.changed_by === 'agent' ? 'your agent' : 'you') +
+    escHtml(ev.changed_by === 'sellbird' ? '0XLOG SALVA' : ev.changed_by === 'agent' ? 'your agent' : 'you') +
     (ev.reason ? ' · ' + escHtml(ev.reason) : '') + '</p></div></div>').join('');
   const meetings = (d.meetings || []).map(m =>
     r(m.starts_at ? formatDate(m.starts_at) : 'Time not given', escHtml(m.note || '') || 'Recorded ' + relTime(m.created_at), 'Meeting', 'acc')).join('');
@@ -5256,7 +5411,7 @@ function personHtml(d) {
     '<section class="sec"><h2>Emails and replies</h2><div class="w pad"><div class="thread">' +
       (thread || '<p class="muted">Nothing has been written to them yet.</p>') + '</div></div>' +
       (texts ? '<h2>Texts</h2><div class="w pad"><div class="thread">' + texts + '</div></div>' : '') +
-      (p.personalization_notes ? '<h2>What Sellbird found</h2><div class="w pad"><p class="notes">' + escHtml(p.personalization_notes) + '</p></div>' : '') +
+      (p.personalization_notes ? '<h2>What 0XLOG SALVA found</h2><div class="w pad"><p class="notes">' + escHtml(p.personalization_notes) + '</p></div>' : '') +
     '</section></div>';
 }
 
@@ -5321,7 +5476,7 @@ function eventsHtml(data) {
         (e.problem ? '<p class="s" style="color:var(--bad)">Not sending: ' + escHtml(e.problem) + '.</p>' : '') + '</div>' +
         '<span class="tag ' + (e.problem ? 'bad' : 'good') + '">' + (e.problem ? 'Not sending' : 'Signed with ' + escHtml(e.secret_env)) + '</span></div>').join('')
     : '<div class="row"><div class="grow"><p class="t">No endpoint yet</p>' +
-      '<p class="s">Events are still recorded below. Add an address and Sellbird starts sending to it.</p></div></div>';
+      '<p class="s">Events are still recorded below. Add an address and 0XLOG SALVA starts sending to it.</p></div></div>';
   const tone = {delivered: 'good', retrying: 'wait', failed: 'bad', skipped: ''};
   const word = {delivered: 'Delivered', retrying: 'Retrying', failed: 'Gave up', skipped: 'Not wanted'};
   const evRows = (data.events || []).map(ev => {
@@ -5608,7 +5763,7 @@ function personName(r) {
 // ── The stat pages: one number over time, and the records behind it ──
 const STAT_PAGES = {
   found: {title: 'People found', unit: ['person found', 'people found'], list: 'Who was found',
-          none: 'Nobody was found in this range. Sellbird adds people as it reads company sites.'},
+          none: 'Nobody was found in this range. 0XLOG SALVA adds people as it reads company sites.'},
   sent: {title: 'Emails sent', unit: ['email sent', 'emails sent'], list: 'What went out',
          none: 'Nothing went out in this range. An email sends once you approve it.'},
   replies: {title: 'Conversations', unit: ['new conversation', 'new conversations'], list: 'Who replied',
@@ -5641,7 +5796,7 @@ async function loadStat() {
     : pctReads(before, pct) ? (pct > 0 ? '+' : '') + pct + '%' : (pct > 0 ? 'Up from ' : pct < 0 ? 'Down from ' : 'Same as ') + num(before);
   setAnswer('stat', toneBadge(tone, badgeText),
     num(d.total) + ' ' + (d.total === 1 ? page.unit[0] : page.unit[1]) + ' in ' + rangeWords(days) + '.', page.title);
-  document.title = page.title + ' · Sellbird';
+  document.title = page.title + ' · 0XLOG SALVA';
   const items = d.items || [];
   el.innerHTML = '<div class="secs one"><section class="sec"><h2>' + escHtml(page.title) + ' over time</h2>' +
     '<div class="statbar"><div class="hero"><b>' + num(d.total) + '</b>' + changeHtml(d.total, before, days) + '</div>' +
@@ -5684,8 +5839,8 @@ async function loadLog() {
   const h1 = document.querySelector('#log .section-head h1');
   if (h1) h1.textContent = 'What ' + agentName() + ' did';
   if (!d) { el.innerHTML = offlineState(); return; }
-  el.innerHTML = logHtml(d.log || [], 'Nothing yet. Everything ' + agentName() + ' does through Sellbird, and everything you decide, shows up here.') +
-    ((d.log || []).length >= 100 ? '<p class="w-f">The newest 100. Set up, Activity has every action Sellbird took.</p>' : '');
+  el.innerHTML = logHtml(d.log || [], 'Nothing yet. Everything ' + agentName() + ' does through 0XLOG SALVA, and everything you decide, shows up here.') +
+    ((d.log || []).length >= 100 ? '<p class="w-f">The newest 100. Set up, Activity has every action 0XLOG SALVA took.</p>' : '');
 }
 
 // ── Today, in order: the answer, the numbers, finish setting up, needs you, the log ──
@@ -5700,7 +5855,7 @@ async function loadTodayPage() {
   if (secs) { secs.dataset.ready = '1'; secs.classList.remove('pending'); }
 }
 
-const SIGNALS_PROMPT = 'Look at what I sell in Sellbird and suggest the signals that mark a good prospect for me. ' +
+const SIGNALS_PROMPT = 'Look at what I sell in 0XLOG SALVA and suggest the signals that mark a good prospect for me. ' +
   'Propose them with signals_propose so I can confirm them on the Signals screen.';
 
 // The steps a person follows to finish setting up, with the next one as the
@@ -5755,7 +5910,7 @@ function setupRailHtml(data, always) {
 }
 
 // ── "Go to" from a card in your agent's chat ──
-// This tab waits for the next page Sellbird says to show (a card click in the
+// This tab waits for the next page 0XLOG SALVA says to show (a card click in the
 // agent's chat), switches to it and says so. Only a page name arrives: no
 // token, no code, nothing else changes.
 const NAV_TAB = (() => {
@@ -5829,7 +5984,7 @@ setInterval(() => {
 }, 15000);
 
 
-// ── Your company (sellbird.offer): what Sellbird writes from, and the offer ──
+// ── Your company (sellbird.offer): what 0XLOG SALVA writes from, and the offer ──
 
 let _company = null;
 let _offerIdeas = [];
@@ -5866,7 +6021,7 @@ async function loadCompany() {
         <button class="btn btn-secondary btn-sm" onclick="dismissProposedOffer()">Dismiss</button>
       </div>
     </div>` : ''}
-    <p class="desc">Each first email names something Sellbird found about the prospect, says what it costs them, and offers this as the fix. Make it free, specific, and something you can deliver this week. ${o.entry ? '' : '<b>No offer yet</b>, so first emails end with a question instead. '}The easiest way to work it out is to ask your coding agent: <i>"Help me work out my Sellbird offer."</i></p>
+    <p class="desc">Each first email names something 0XLOG SALVA found about the prospect, says what it costs them, and offers this as the fix. Make it free, specific, and something you can deliver this week. ${o.entry ? '' : '<b>No offer yet</b>, so first emails end with a question instead. '}The easiest way to work it out is to ask your coding agent: <i>"Help me work out my 0XLOG SALVA offer."</i></p>
     <div class="form-group"><label class="form-label" for="offer-entry">Offer</label>
       <textarea class="form-input" id="offer-entry" rows="2" maxlength="300" placeholder="e.g. a written plan for getting you onto page one of Google">${ce(o.entry || '')}</textarea></div>
     <div class="offer-actions">
@@ -5929,7 +6084,7 @@ async function loadCompany() {
       <input class="form-input" id="co-c-address" autocomplete="street-address" value="${ce((data.compliance || {}).postal_address || '')}" placeholder="100 Example Street, Springfield"></div>
     <div class="form-group"><label class="form-label" for="co-c-optout">Opt-out line</label>
       <input class="form-input" id="co-c-optout" value="${ce((data.compliance || {}).opt_out_line || '')}"></div>
-    <p class="desc">US law (CAN-SPAM) asks for both in every cold email. Sellbird adds them under each one; never to replies.</p>
+    <p class="desc">US law (CAN-SPAM) asks for both in every cold email. 0XLOG SALVA adds them under each one; never to replies.</p>
     <div class="offer-actions"><button class="btn btn-primary btn-sm" onclick="saveCompanySection('compliance')">Save</button></div>
     <div class="form-group" style="margin-top:16px"><label class="form-label" for="co-o-booking">Booking link <span class="hint">offered to people who want to meet</span></label>
       <input class="form-input" id="co-o-booking" type="url" value="${ce(o.booking_url || '')}" placeholder="https://cal.example.com/you/15min"></div>
@@ -5949,7 +6104,7 @@ async function loadCompany() {
   </section>
 
   ${data.knowledge || data.competitors ? `<section class="card company-card" aria-labelledby="co-learned-h">
-    <div class="company-card-head"><h3 id="co-learned-h">What Sellbird learned from your site</h3>
+    <div class="company-card-head"><h3 id="co-learned-h">What 0XLOG SALVA learned from your site</h3>
       <span class="hint">From training. Retrain with <code>sellbird train &lt;url&gt;</code></span></div>
     ${data.knowledge ? `<details class="company-learned"><summary>Product knowledge</summary><pre>${ce(data.knowledge)}</pre></details>` : ''}
     ${data.competitors ? `<details class="company-learned"><summary>Competitors</summary><pre>${ce(data.competitors)}</pre></details>` : ''}
@@ -6026,10 +6181,10 @@ async function suggestOffers() {
   const btn = document.getElementById('offer-suggest-btn');
   btn.disabled = true; btn.textContent = 'Thinking...';
   document.getElementById('offer-ideas').innerHTML =
-    '<p class="desc">Sellbird is reading your product and coming up with offers that fit it...</p>';
+    '<p class="desc">0XLOG SALVA is reading your product and coming up with offers that fit it...</p>';
   const r = await api('/api/offer/suggest', {method: 'POST'});
   btn.disabled = false; btn.textContent = 'Suggest ideas';
-  if (!r || r.error || !r.ideas) { renderOfferIdeas(); showToast((r && r.error) || 'Sellbird couldn\'t come up with offers just now. Try again.', 'error'); return; }
+  if (!r || r.error || !r.ideas) { renderOfferIdeas(); showToast((r && r.error) || '0XLOG SALVA couldn\'t come up with offers just now. Try again.', 'error'); return; }
   _offerIdeas = r.ideas;
   renderOfferIdeas();
 }
