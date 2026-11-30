@@ -929,5 +929,6 @@ def test_app_js_only_talks_to_the_api_through_authfetch():
     assert re.findall(r"(?<![A-Za-z])fetch\(", app) == []
     assert "authFetch(" in app
     assert "localStorage.setItem('sellbird-dashboard" not in app
-    html = (WEB / "index.html").read_text(encoding="utf-8")
-    assert "downloadCsv('/api/export/prospects.csv'" in html
+    # matchmaking-only UI removed legacy People export; downloadCsv still uses authFetch
+    assert "async function downloadCsv(" in app
+    assert "authFetch(" in app[app.index("async function downloadCsv("):]

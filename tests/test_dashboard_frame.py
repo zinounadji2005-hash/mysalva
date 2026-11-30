@@ -15,10 +15,9 @@ from tests.test_dashboard_signals import client  # noqa: F401  (fixture)
 from sellbird.state import StateManager
 
 WEB = Path(__file__).resolve().parent.parent / "sellbird" / "web"
-PLACES = ["today", "outbound", "inbound", "people", "calendar", "numbers", "setup"]
-# The fifteen tabs of the sidebar this frame replaced: none may go missing.
-OLD_TABS = ["today", "company", "outbox", "inboxes", "conversations", "signals", "discover",
-            "companies", "prospects", "campaigns", "activity", "usage", "controls", "settings", "help"]
+# Matchmaking-only dashboard. Legacy screens removed; security infra intact.
+PLACES = ["outbound", "setup"]
+MATCHMAKING_SCREENS = ["deals", "setup", "hosted", "controls", "help"]
 
 
 def _screens() -> dict:
@@ -27,21 +26,25 @@ def _screens() -> dict:
     return {m.group(1): m.group(2) for m in re.finditer(r"^\s*(\w+):\s*\{place: '(\w+)'", block, re.M)}
 
 
-def test_the_dock_has_seven_places_and_no_sidebar():
+def test_the_dock_is_matchmaking_only_and_no_sidebar():
     html = (WEB / "index.html").read_text(encoding="utf-8")
     assert re.findall(r'class="navitem[^"]*" data-place="(\w+)"', html) == PLACES
     assert "<aside" not in html and 'class="sidebar"' not in html
 
 
-def test_every_old_tab_is_still_a_screen_inside_one_of_the_seven_places():
+def test_only_matchmaking_screens_remain():
     html = (WEB / "index.html").read_text(encoding="utf-8")
     screens = _screens()
-    for tab in OLD_TABS:
-        assert f'<div id="{tab}" class="section' in html, tab
-        assert screens.get(tab) in PLACES, tab
+    assert sorted(screens) == sorted(MATCHMAKING_SCREENS)
     assert set(screens.values()) == set(PLACES)
     for screen in screens:   # nothing in the table points at a section that isn't there
         assert f'<div id="{screen}" class="section' in html, screen
+    for legacy in ("today", "outbox", "conversations", "campaigns", "discover", "signals",
+                   "social", "leads", "texts", "mentions", "prospects", "companies",
+                   "calendar", "numbers", "usage", "company", "inboxes", "settings",
+                   "agent", "suite", "activity", "events", "texting", "records",
+                   "neveremail", "limits", "person"):
+        assert legacy not in screens, legacy
 
 
 def test_hosted_variables_is_a_setup_screen():
@@ -157,9 +160,15 @@ def test_the_dock_names_each_place_even_when_its_words_are_hidden():
     assert "@container app (max-width: 460px)" in css and ".navitem .lbl { position: absolute" in css
 
 
-def test_the_old_inbox_address_still_opens_replies():
+def test_legacy_aliases_are_gone_but_security_and_identifiers_remain():
     js = (WEB / "app.js").read_text(encoding="utf-8")
-    assert "inbox: 'conversations'" in js and "outbound: 'outbox'" in js and "inbound: 'leads'" in js
+    assert "inbox: 'conversations'" not in js
+    assert "SCREEN_ALIASES = {}" in js
+    # security infrastructure is NOT removed
+    for needle in ("authFetch", "safeHref", "escHtml", "optOutPanel", "OPT_OUT_RULES",
+                   "lockIfRefused", "showLock", "screenId", "showTab"):
+        assert needle in js, needle
+    assert "sellbird dashboard" in (WEB / "index.html").read_text(encoding="utf-8")
 
 
 def test_the_visible_product_is_renamed_without_touching_cli_identifiers():
@@ -180,7 +189,7 @@ def test_the_visible_product_is_renamed_without_touching_cli_identifiers():
 def test_the_deals_screen_shows_the_two_sided_pipeline():
     html = (WEB / "index.html").read_text(encoding="utf-8")
     js = (WEB / "app.js").read_text(encoding="utf-8")
-    assert '<div id="deals" class="section">' in html
+    assert '<div id="deals" class="section' in html
     assert _screens()["deals"] == "outbound"
     assert "case 'deals': loadMatchmaking();" in js
     assert "api('/api/matchmaking/summary')" in js

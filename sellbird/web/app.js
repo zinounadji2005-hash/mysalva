@@ -1,4 +1,4 @@
-let currentTab = 'today';
+let currentTab = 'deals';
 let companyDrill = false;      // true while viewing a single company's contacts
 let _companies = [], _prospects = [], _campaigns = [];
 let _signals = null;           // last /api/signals payload, for the cohort builder
@@ -601,49 +601,21 @@ function toggleVisibility(inputId) {
 // Seven places in the dock. Each screen belongs to one place: a place with
 // several views shows them as quiet tabs (Outbound, Inbound, People,
 // Numbers), and Set up is a list that opens each of its screens with a way back.
+// Matchmaking-only dashboard. Legacy cold-email screens removed; all
+// security helpers, render functions, `screenId`, `showTab`, `authFetch`,
+// `safeHref`, `escHtml`, `optOutPanel`, `OPT_OUT_RULES`, `showLock`, etc. are
+// unchanged. Unknown legacy names fall back to `deals`.
 const SCREENS = {
-  today:         {place: 'today'},
-  stat:          {place: 'today', parent: 'today'},
-  log:           {place: 'today', parent: 'today'},
-  outbox:        {place: 'outbound', pill: 'Waiting for you', count: 'nav-outbox'},
-  conversations: {place: 'outbound', pill: 'Replies', count: 'nav-conversations'},
-  campaigns:     {place: 'outbound', pill: 'Campaigns'},
-  deals:         {place: 'outbound', pill: 'Brands & creators'},
-  discover:      {place: 'outbound', pill: 'Find businesses'},
-  signals:       {place: 'outbound', pill: 'Signals', count: 'nav-signals'},
-  social:        {place: 'outbound', pill: 'Social', count: 'nav-social'},
-  leads:         {place: 'inbound', pill: 'Leads', count: 'nav-leads'},
-  texts:         {place: 'inbound', pill: 'Texts', count: 'nav-texts'},
-  mentions:      {place: 'inbound', pill: 'Mentions', count: 'nav-mentions'},
-  mentionsetup:  {place: 'inbound', parent: 'mentions'},
-  prospects:     {place: 'people', pill: 'People'},
-  companies:     {place: 'people', pill: 'Companies'},
-  person:        {place: 'people', parent: 'prospects'},
-  calendar:      {place: 'calendar'},
-  numbers:       {place: 'numbers', pill: 'Overview'},
-  usage:         {place: 'numbers', pill: 'Model usage'},
-  setup:         {place: 'setup'},
-  suite:         {place: 'setup', parent: 'setup'},
-  company:       {place: 'setup', parent: 'setup'},
-  inboxes:       {place: 'setup', parent: 'setup'},
-  settings:      {place: 'setup', parent: 'setup'},
-  hosted:        {place: 'setup', parent: 'setup'},
-  controls:      {place: 'setup', parent: 'setup'},
-  activity:      {place: 'setup', parent: 'setup'},
-  events:        {place: 'setup', parent: 'setup'},
-  texting:       {place: 'setup', parent: 'setup'},
-  records:       {place: 'setup', parent: 'setup'},
-  neveremail:    {place: 'setup', parent: 'setup'},
-  limits:        {place: 'setup', parent: 'setup'},
-  agent:         {place: 'setup', parent: 'setup'},
-  help:          {place: 'setup', parent: 'setup'},
+  deals:    {place: 'outbound', pill: 'Brands & creators'},
+  setup:    {place: 'setup'},
+  hosted:   {place: 'setup', parent: 'setup'},
+  controls: {place: 'setup', parent: 'setup'},
+  help:     {place: 'setup', parent: 'setup'},
 };
-// The dock's own names, and the old tab names links may still carry.
-const SCREEN_ALIASES = {outbound: 'outbox', inbound: 'leads', inbox: 'conversations', people: 'prospects',
-                        contacts: 'prospects', replies: 'conversations'};
+const SCREEN_ALIASES = {};
 // Screens that are one decision or one form stay chat width.
-const CARD_SCREENS = ['company', 'settings', 'controls', 'help'];
-const PARENT_NAMES = {setup: 'Set up', prospects: 'People', mentions: 'Mentions', today: 'Today'};
+const CARD_SCREENS = ['hosted', 'controls', 'help'];
+const PARENT_NAMES = {setup: 'Set up'};
 let _personId = '';     // whose page the person screen shows
 let _statKey = 'found';  // which number the stat screen shows
 
@@ -668,7 +640,7 @@ let _counts = {};       // badge numbers by element id, kept across re-renders
 function screenId(id) {
   const key = String(id || '').toLowerCase();
   if (own(SCREENS, key)) return key;
-  return own(SCREEN_ALIASES, key) || 'today';
+  return own(SCREEN_ALIASES, key) || 'deals';
 }
 
 function renderScreenNav(id) {
@@ -784,39 +756,9 @@ function fixBtn(label, screen, field, cls) {
 
 function loadCurrentTab() {
   switch (currentTab) {
-    case 'calendar': loadCalendar(); break;
-    case 'numbers': loadNumbers(); break;
     case 'setup': loadSetup(); break;
-    case 'events': loadEvents(); break;
-    case 'leads': loadLeads(); break;
-    case 'texts': loadTexts(); break;
-    case 'suite': loadSuite(); break;
-    case 'mentions': loadMentions(); break;
-    case 'mentionsetup': loadMentionSetup(); break;
-    case 'social': loadSocial(); break;
-    case 'texting': loadTexting(); break;
-    case 'records': loadRecords(); break;
-    case 'neveremail': loadNeverEmail(); break;
-    case 'limits': loadLimits(); break;
-    case 'agent': loadAgent(); break;
-    case 'person': loadPerson(); break;
-    case 'today': loadTodayPage(); break;
-    case 'stat': loadStat(); break;
-    case 'log': loadLog(); break;
-    case 'signals': loadSignals(); break;
-    case 'discover': loadDiscoverProviders(); break;
-    case 'companies': if (!companyDrill) loadCompanies(); break;
-    case 'prospects': loadProspects(); break;
-    case 'campaigns': loadCampaigns(); break;
     case 'deals': loadMatchmaking(); break;
-    case 'outbox': loadOutbox(); break;
-    case 'conversations': loadConversations(); break;
-    case 'activity': loadActivity(); break;
-    case 'inboxes': loadInboxes(); break;
-    case 'usage': loadUsage(); break;
-    case 'settings': loadSettings(); loadSendingModeCard(); break;
     case 'hosted': loadHosted(); break;
-    case 'company': loadCompany(); break;
     case 'controls': loadSellbirdStatus(); loadLogs(); break;
   }
 }
@@ -4442,6 +4384,22 @@ function watchSetupIndex() {
 }
 
 function setupHtml(st, engine, mode, setup) {
+  // Matchmaking-only Set up. Legacy screens removed; all security renderers
+  // (setupRailHtml, sendingMode*, optOutPanel, etc.) remain available.
+  const engine_ = engine || {};
+  const running = !!engine_.running;
+  const row = (to, title, sub, tag, tone) => '<div class="row rowlink">' +
+    '<span class="who" aria-hidden="true">' + icon(SETUP_ICONS[to] || 'settings') + '</span>' +
+    '<div class="grow"><p class="t"><a class="rowmain" href="#' + to + '" onclick="goTab(' + jsq(to) + ');return false">' + title + '</a></p><p class="s">' + sub + '</p></div>' +
+    (tag ? '<span class="tag ' + (tone || '') + '">' + tag + '</span>' : '') + icon('chevron', 'chev') + '</div>';
+  return '<div class="w">' +
+    row('controls', 'Engine', 'Start and stop the matchmaking heartbeat, and read its log', running ? 'Running' : 'Stopped', running ? 'good' : '') +
+    row('hosted', 'Hosted variables', 'Provider keys, brain, discovery and matchmaking switches saved on this service\'s volume', '', '') +
+    row('help', 'Help', 'How the dual-sided engine works and where files live', '', '') +
+    '</div>';
+}
+
+function setupHtmlLegacy(st, engine, mode, setup) {
   st = st || {};
   const row = (to, title, sub, tag, tone) => '<div class="row rowlink">' +
     '<span class="who" aria-hidden="true">' + icon(SETUP_ICONS[to] || 'settings') + '</span>' +

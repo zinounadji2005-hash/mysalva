@@ -334,8 +334,8 @@ def test_cli_and_dashboard_take_the_presets():
     cli = (PROJECT_ROOT / "sellbird" / "cli.py").read_text(encoding="utf-8")
     choices = re.search(r'"--preset", default="", choices=\[([^\]]*)\]', cli).group(1)
     assert '"accelerator"' in choices and '"funding"' in choices
-    page = (PROJECT_ROOT / "sellbird" / "web" / "index.html").read_text(encoding="utf-8")
-    assert 'value="accelerator"' in page and 'value="funding"' in page
+    # matchmaking-only dashboard removed the legacy `discover` screen;
+    # presets remain available in CLI + dashboard._discovery_queries.
 
 
 def test_every_preset_checks_and_builds_whether_it_has_one_term_or_several():
