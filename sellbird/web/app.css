@@ -143,6 +143,116 @@ pre { background:var(--bg); border:1px solid var(--line); border-radius:var(--ra
 .lock-card { background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:var(--sp-6); max-width:420px; width:92%; box-shadow:var(--shadow); }
 .lock-card h2 { margin:0 0 var(--sp-3); }
 
+/* ── icons: the sprite is back in index.html, so every <use href="#i-…"> renders ── */
+svg.icon { flex:none; stroke:currentColor; fill:none; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; }
+.navitem svg { fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; }
+
+/* header status: a button that opens the Engine screen */
+.engine { border:0; background:transparent; font:inherit; cursor:pointer; padding:5px 9px; border-radius:9px; }
+.engine:hover { background:var(--panel-2); }
+
+/* one badge vocabulary: every status reads with its tone */
+.badge.t-good { color:var(--good); border-color:var(--good); }
+.badge.t-waiting { color:var(--warn); border-color:var(--warn); }
+.badge.t-active { color:var(--accent); border-color:var(--accent); }
+.badge.t-bad { color:var(--bad); border-color:var(--bad); }
+.badge.t-note { color:var(--accent-2); border-color:var(--accent-2); }
+.badge.t-idle { color:var(--muted); }
+/* toneBadge() names the tone directly: Set up's "left to set up" reads amber. */
+.badge.good { color:var(--good); border-color:var(--good); }
+.badge.warn { color:var(--warn); border-color:var(--warn); }
+.badge.bad { color:var(--bad); border-color:var(--bad); }
+.badge.acc { color:var(--accent); border-color:var(--accent); }
+.tag.info { color:var(--accent); border-color:var(--accent); }
+
+/* dock badges: an empty count shows nothing */
+.nav-count:empty { display:none; }
+
+/* child screens: a way back, and chat-width cards */
+.back { display:inline-flex; align-items:center; gap:6px; border:0; background:transparent;
+  color:var(--accent); font:inherit; font-weight:600; cursor:pointer; padding:6px 0 2px; margin-bottom:var(--sp-2); }
+.back:hover { text-decoration:underline; }
+.back .icon { width:14px; height:14px; }
+main.is-card { max-width:760px; }
+.row .chev { color:var(--muted); flex:none; align-self:center; }
+
+/* answer line under a screen head */
+.section-head.has-answer { margin-bottom:var(--sp-4); }
+.answer { color:var(--ink); font-weight:500; }
+.head-badge .badge { margin-left:0; }
+
+/* empty / offline states */
+.empty { text-align:center; padding:var(--sp-6) var(--sp-4); color:var(--muted); }
+.empty .glyph { width:44px; height:44px; margin:0 auto var(--sp-3); border-radius:13px;
+  display:flex; align-items:center; justify-content:center; font-size:19px;
+  background:var(--panel-2); border:1px solid var(--line); color:var(--accent); }
+.empty .glyph .icon { width:20px; height:20px; }
+.empty .title { font-size:16px; font-weight:700; color:var(--ink); margin-bottom:4px; }
+.empty .copy { font-size:var(--fs-sm); color:var(--muted); line-height:1.6; max-width:52ch; margin:0 auto; }
+.empty .copy b { color:var(--ink); }
+
+/* Brands & creators: the deal engine sections */
+.sec { margin:0 0 var(--sp-5); }
+.sec > h2 { margin:0 0 var(--sp-3); font-size:17px; display:flex; align-items:center; gap:var(--sp-2); flex-wrap:wrap; }
+.stats { display:grid; gap:var(--sp-3); grid-template-columns:repeat(4,1fr); }
+.stat > span { display:block; font-size:var(--fs-caption); color:var(--muted); font-weight:600;
+  text-transform:uppercase; letter-spacing:.5px; }
+.stat > span:last-child { text-transform:none; letter-spacing:0; font-weight:400; }
+.stat-main { margin:5px 0 3px; }
+.stat .v { font-size:26px; font-weight:800; letter-spacing:.3px; }
+.stat .v.zero { color:var(--muted); }
+.w-f { margin:var(--sp-3) 0 0; color:var(--muted); font-size:var(--fs-sm); }
+@container app (max-width: 980px) { .stats { grid-template-columns:repeat(2,1fr); } }
+@container app (max-width: 460px) { .stats { grid-template-columns:1fr 1fr; } }
+
+/* Engine screen */
+.status-big { display:flex; align-items:center; gap:var(--sp-3); margin:var(--sp-3) 0 var(--sp-2); }
+.status-big .status-dot { width:13px; height:13px; }
+.status-big .label { font-size:21px; font-weight:800; letter-spacing:.3px; }
+.status-big .label.running { color:var(--good); }
+.status-big .label.stopped { color:var(--bad); }
+.status-meta { color:var(--muted); font-size:var(--fs-sm); margin-bottom:var(--sp-4); }
+
+/* Inbox: sent, received, replies, inboxes */
+.inbox-snippet { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.convo-card { background:var(--panel); border:1px solid var(--line); border-radius:var(--radius);
+  margin:var(--sp-3) 0; overflow:hidden; box-shadow:var(--shadow); }
+.convo-head { display:flex; align-items:center; gap:var(--sp-3); padding:var(--sp-4);
+  background:var(--panel-2); border-bottom:1px solid var(--line); }
+.convo-head h3 { margin:0; font-size:15px; }
+.convo-head .sub { color:var(--muted); font-size:var(--fs-caption); overflow-wrap:anywhere; }
+.convo-head .tags { margin-left:auto; display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+.convo-head .tags .badge { margin-left:0; }
+.avatar { width:36px; height:36px; border-radius:50%; background:var(--accent); color:var(--accent-ink);
+  display:inline-flex; align-items:center; justify-content:center; font-weight:700; font-size:13px; flex:0 0 auto; }
+.thread { padding:var(--sp-4); display:flex; flex-direction:column; gap:var(--sp-3); }
+.thread-msg { border:1px solid var(--line); border-radius:var(--radius-sm); padding:10px 13px;
+  font-size:14px; background:var(--panel-2); white-space:pre-wrap; overflow-wrap:anywhere; }
+.thread-msg.sent { border-left:3px solid var(--accent); }
+.thread-msg.received { border-left:3px solid var(--line-strong); background:var(--panel); }
+.thread-msg .sender { font-size:var(--fs-caption); font-weight:600; color:var(--muted); margin-bottom:4px; }
+.thread-email { border:1px dashed var(--line-strong); border-radius:var(--radius-sm); padding:10px 13px; background:var(--panel); }
+.te-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:var(--fs-caption); color:var(--muted); }
+.te-head .icon { width:13px; height:13px; color:var(--accent); }
+.te-body { white-space:pre-wrap; font-size:13px; margin-top:6px; max-height:220px; overflow:auto; overflow-wrap:anywhere; }
+.thread-draft { border:1px solid var(--warn); border-radius:var(--radius-sm); padding:10px 13px; background:var(--panel); }
+.thread-draft .sender { font-size:var(--fs-caption); font-weight:600; color:var(--warn); display:flex; align-items:center; gap:6px; }
+.thread-draft .td-body { white-space:pre-wrap; font-size:13px; margin-top:6px; }
+
+/* hosted variables + help */
+.subhead { display:flex; align-items:baseline; gap:var(--sp-3); flex-wrap:wrap; }
+.te-when { margin-left:auto; }
+.btn-group .hint { font-size:var(--fs-caption); color:var(--muted); align-self:center; line-height:1.4; }
+.form-label { overflow-wrap:anywhere; }
+.agent-name { color:var(--accent); font-weight:600; }
+[data-theme-opt][aria-pressed="true"] { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+:root.theme-swap, :root.theme-swap * { transition:none !important; }
+.lock-hint { color:var(--muted); font-size:var(--fs-sm); }
+.lock-card form { display:flex; flex-direction:column; gap:var(--sp-3); }
+code { background:var(--panel-2); border:1px solid var(--line); border-radius:6px; padding:1px 6px; font-size:.92em; }
+.section-head p code, .desc code, .help-section p code { background:transparent; border:0; padding:0;
+  color:var(--accent); font-weight:600; }
+
 /* scrollbar + a11y */
 * { scrollbar-width:thin; scrollbar-color:var(--line-strong) transparent; }
 @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }

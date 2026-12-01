@@ -836,15 +836,10 @@ function needsItems(data) {
 // Badge numbers from /api/today: the dock and the pills read the same ones.
 function applyCounts(data) {
   const st = (data && data.stats) || {};
-  navCount('nav-today', needsItems(data).filter(i => i.tone !== 'good').length);
-  navCount('nav-outbox', st.outbox_pending || 0);
-  navCount('nav-conversations', st.needs_human || 0);
-  navCount('nav-leads', st.leads_needing_you || 0);
-  navCount('nav-mentions', st.mentions_new || 0);
-  navCount('nav-signals', st.signals_proposed || 0);
-  navCount('nav-social', st.social_waiting || 0);
-  navCount('nav-outbound', (st.outbox_pending || 0) + (st.needs_human || 0) + (st.social_waiting || 0));
-  navCount('nav-inbound', (st.leads_needing_you || 0) + (st.mentions_new || 0));
+  // Matchmaking-only dock: the Inbox badge is what waits on a human here.
+  // The Brands & creators badge counts deals ready to sign and is set by
+  // loadMatchmaking (and the live refresh below) from the deal summary.
+  navCount('nav-inbound', st.needs_human || 0);
 }
 
 // ── Live status: the "what's happening?" answer, kept on screen ──
@@ -1872,34 +1867,120 @@ async function loadHosted() {
     '<button class="btn btn-primary" onclick="saveHosted()">Save variables</button></div>';
 }
 
+// ── Inbox: everything sent, received and replied to ──
+// Real response shapes: /api/outbox returns {sent, approved, pending, failed},
+// /api/conversations returns rows with a parsed thread + the sequence emails
+// they answer, /api/inboxes returns {inboxes: [...]}. Read-only: approvals and
+// replies stay where the safety rules put them.
 async function loadInbox() {
   const el = document.getElementById('inbox-body');
   if (!el) return;
-  const [outbox, convos, inboxes] = await Promise.all([
+  const [outbox, convos, boxData] = await Promise.all([
     api('/api/outbox'), api('/api/conversations'), api('/api/inboxes')]);
-  const sent = (Array.isArray(outbox) ? outbox : (outbox && outbox.items) || []);
+  if (!outbox && !convos && !boxData) { el.innerHTML = offlineState(); return; }
+
+  const ok = d => d && !d.error;
+  const sent = ok(outbox) ? (outbox.sent || []) : [];
+  const approved = ok(outbox) ? (outbox.approved || []) : [];
+  const pending = ok(outbox) ? (outbox.pending || []) : [];
+  const failed = ok(outbox) ? (outbox.failed || []) : [];
   const conv = Array.isArray(convos) ? convos : [];
-  const boxes = (inboxes && (inboxes.inboxes || inboxes.items)) || (Array.isArray(inboxes) ? inboxes : []);
-  const isSent = s => ['sent', 'approved'].includes(s.status);
-  const sentList = sent.filter(isSent);
-  const received = conv.length;
-  const replies = sentList.length;
-  const row = (x, kind) => '<div class="deal">' +
-    '<p class="t"><b>' + escHtml(x.to_email || x.prospect_email || x.from_email || x.who || '(unknown)') + '</b> ' +
-      '<span class="tag">' + escHtml(kind) + '</span> <span class="tag">' + escHtml(x.status || '') + '</span></p>' +
-    '<p class="s">' + escHtml(x.subject || '(no subject)') + '</p>' +
-    '<p class="s muted">' + escHtml((x.body || x.snippet || x.preview || '').slice(0, 240)) + '</p></div>';
+  const boxes = (ok(boxData) && boxData.inboxes) || [];
+  const needs = conv.filter(c => c.status === 'needs_human').length;
+  navCount('nav-inbound', needs);
+
+  const stat = (n, k) => '<div class="stat"><div class="n">' + n + '</div><div class="k">' + escHtml(k) + '</div></div>';
+  const snippet = s => escHtml(String(s || '').replace(/\s+/g, ' ').slice(0, 220));
+  const when = x => relTime(x.sent_at || x.send_at || x.updated_at || x.created_at);
+  const mailRow = (x, label, tone) => '<div class="row"><span class="who" aria-hidden="true">' +
+    icon('campaigns') + '</span><div class="grow"><p class="t"><b>' +
+    escHtml(x.to_email || '(unknown)') + '</b><span class="tag ' + tone + '">' + escHtml(label) + '</span>' +
+    (when(x) ? ' <span class="muted">' + when(x) + '</span>' : '') + '</p>' +
+    '<p class="s"><b>' + escHtml(x.subject || '(no subject)') + '</b></p>' +
+    (x.body ? '<p class="s muted inbox-snippet">' + snippet(x.body) + '</p>' : '') +
+    '</div></div>';
+  const mailList = (rows, label, tone, empty) => rows.length
+    ? '<div class="w">' + rows.slice(0, 30).map(x => mailRow(x, label, tone)).join('') + '</div>'
+    : '<p class="muted">' + empty + '</p>';
+  const errLine = (name, d) => (d && d.error)
+    ? '<p class="muted">Couldn\'t read ' + escHtml(name) + ': ' + escHtml(d.error) + '</p>' : '';
+
+  // One conversation as a read-only card: header, the sequence emails it
+  // answers, then every reply in order — ours and theirs.
+  const convoCard = c => {
+    const items = (c.emails || []).map(e => ({ts: e.sent_at, email: e}))
+      .concat((c.thread || []).map(m => ({ts: m.timestamp, msg: m})))
+      .map(it => Object.assign({}, it, {key: +parseTs(it.ts)}))
+      .sort((a, b) => (isNaN(a.key) ? Infinity : a.key) - (isNaN(b.key) ? Infinity : b.key) || 0);
+    const who = [c.first_name, c.last_name].filter(Boolean).join(' ') || c.company || c.prospect_email || 'Them';
+    const thread = items.map(it => {
+      if (it.email) {
+        return '<div class="thread-email"><div class="te-head">' + icon('campaigns') +
+          '<b>Email ' + escHtml(String(it.email.step)) + '</b><span>' + escHtml(it.email.subject || '') + '</span>' +
+          '<span class="te-when">' + relTime(it.email.sent_at) + '</span></div>' +
+          '<div class="te-body">' + escHtml(it.email.body || '') + '</div></div>';
+      }
+      const m = it.msg, out = m.sender !== 'prospect';   // 'harvey' (the old name) is ours too
+      return '<div class="thread-msg ' + (out ? 'sent' : 'received') + '"><div class="sender">' +
+        (out ? '0XLOG SALVA' : escHtml(who)) + ' &middot; ' + relTime(m.timestamp) + '</div>' +
+        escHtml(m.content || '') + '</div>';
+    }).join('');
+    const draft = c.draft
+      ? '<div class="thread-draft"><div class="sender">' + icon('pen') +
+        ' Drafted reply · waiting in the Outbox</div>' +
+        '<div class="td-body">' + escHtml(c.draft.body || '') + '</div></div>'
+      : '';
+    return '<div class="convo-card"><div class="convo-head">' +
+      '<span class="avatar" aria-hidden="true">' + initials(c.first_name, c.last_name) + '</span>' +
+      '<div><h3>' + escHtml(who) + '</h3><div class="sub">' +
+        escHtml([c.prospect_email, c.company].filter(Boolean).join(' · ')) +
+        (c.updated_at ? ' · ' + relTime(c.updated_at) : '') + '</div></div>' +
+      '<div class="tags">' + badge(c.status) +
+        (c.intent && c.intent !== 'escalate' ? badge(c.intent) : '') + '</div></div>' +
+      '<div class="thread">' + (thread || '<p class="muted">No messages in this thread yet.</p>') +
+      draft + '</div></div>';
+  };
+
+  const boxTag = {sending: ['Sending', 'good'], paused: ['Paused', 'wait'], not_connected: ['Not connected', 'wait']};
+  const boxRow = b => {
+    const t = boxTag[b.state] || ['', ''];
+    return '<div class="row"><span class="who" aria-hidden="true">' + icon('inboxes') + '</span>' +
+      '<div class="grow"><p class="t"><b>' + escHtml(b.address || 'Main inbox') + '</b>' +
+      (t[0] ? '<span class="tag ' + t[1] + '">' + t[0] + '</span>' : '') + '</p>' +
+      '<p class="s">' + escHtml([b.provider, b.state === 'paused' && b.paused_reason ? 'paused: ' + b.paused_reason : '']
+        .filter(Boolean).join(' · ')) +
+      ' · ' + Number(b.cold_sent_today || 0) + ' sent today' +
+      (b.cold_cap ? ' / ' + Number(b.cold_cap) + ' cap' : '') +
+      (b.first_emails_waiting ? ' · ' + b.first_emails_waiting + ' first emails waiting' : '') + '</p></div></div>';
+  };
+
   el.innerHTML =
     '<div class="stats-grid">' +
-      '<div class="stat"><div class="n">' + sentList.length + '</div><div class="k">Sent</div></div>' +
-      '<div class="stat"><div class="n">' + received + '</div><div class="k">Received</div></div>' +
-      '<div class="stat"><div class="n">' + conv.filter(c => c.replied || c.replies || c.status === 'replied').length + '</div><div class="k">Replies</div></div>' +
-      '<div class="stat"><div class="n">' + boxes.length + '</div><div class="k">Inboxes</div></div>' +
+      stat(sent.length, 'Sent') +
+      stat(pending.length, 'Waiting approval') +
+      stat(conv.length, 'Received') +
+      stat(boxes.length, 'Inboxes') +
     '</div>' +
-    '<div class="subhead">Sent</div>' + (sentList.length ? sentList.slice(0, 50).map(x => row(x, 'sent')).join('') : '<p class="muted">Nothing sent yet.</p>') +
-    '<div class="subhead">Received &amp; replies</div>' + (conv.length ? conv.slice(0, 50).map(c => '<div class="deal"><p class="t"><b>' +
-      escHtml(c.prospect_email || c.email || c.from_email || '(unknown)') + '</b> <span class="tag">' + escHtml(c.status || '') + '</span></p>' +
-      '<p class="s">' + escHtml(c.last_message || c.snippet || c.subject || '') + '</p></div>').join('') : '<p class="muted">No messages received yet.</p>');
+    errLine('the Outbox', outbox) + errLine('conversations', convos) + errLine('inboxes', boxData) +
+
+    '<div class="subhead">Sent</div>' + mailList(sent, 'sent', 'good', 'Nothing sent yet.') +
+    (approved.length ? '<div class="subhead">On its way</div>' + mailList(approved, 'queued', 'wait', '') : '') +
+    (pending.length
+      ? '<div class="subhead">Waiting for your approval <span class="hint">' +
+        'Outbox safety: on autopilot these approve themselves inside the daily limits; in approval mode they hold here.</span></div>' +
+        mailList(pending, 'waiting', 'wait', '')
+      : '') +
+    (failed.length ? '<div class="subhead">Didn\'t send</div>' + mailList(failed, 'failed', 'bad', '') : '') +
+
+    '<div class="subhead">Received &amp; replies</div>' +
+    (conv.length ? conv.slice(0, 30).map(convoCard).join('')
+      : emptyState(icon('conversations'), 'No replies yet',
+        'When someone answers, the Handler reads it, files it here as a thread, and keeps the sequence stopped for that company.')) +
+
+    '<div class="subhead">Inboxes</div>' +
+    (boxes.length ? '<div class="w">' + boxes.map(boxRow).join('') + '</div>'
+      : emptyState(icon('inboxes'), 'No inboxes yet',
+        'Connect the sending mailbox under Set up → Hosted variables (EMAIL_PROVIDER, SMTP_*, IMAP_*).'));
 }
 
 async function testTelegram() {
@@ -1963,7 +2044,7 @@ async function loadSellbirdStatus() {
   headerDot.className = 'status-dot ' + (running ? 'running' : 'stopped');
   headerText.textContent = running ? 'Running' : 'Stopped';
   document.getElementById('header-status').title = running ? '0XLOG SALVA is running. Open the engine controls.' : '0XLOG SALVA is stopped. Open the engine controls.';
-  document.getElementById('control-dot').className = 'dot ' + (running ? 'running' : 'stopped');
+  document.getElementById('control-dot').className = 'status-dot ' + (running ? 'running' : 'stopped');
   const label = document.getElementById('control-label');
   label.className = 'label ' + (running ? 'running' : 'stopped');
   label.textContent = running ? 'Running' : 'Stopped';
@@ -2049,6 +2130,7 @@ async function loadMatchmaking() {
   const sum = table => Object.values(table).reduce((n, v) => n + (Number(v) || 0), 0);
   const brandTotal = sum(brands), creatorTotal = sum(creators), matchTotal = sum(matches);
   const ready = Number(matches.ready_for_review_and_signing || 0);
+  navCount('nav-outbound', ready);   // the dock badge: deals waiting on you
   const mode = data.autonomous ? ['Autonomous', 'good']
     : data.enabled ? ['Enabled', 'info'] : ['Off', 'idle'];
   const modeNote = data.autonomous
@@ -6058,8 +6140,13 @@ setInterval(() => { if (!_locked) loadSellbirdStatus(); }, 8000);
 setInterval(async () => {
   if (document.hidden || _locked || currentTab === 'today') return;
   const data = await api('/api/today');
-  if (!data || data.error) return;
-  applyCounts(data);
+  if (data && !data.error) applyCounts(data);
+  // Deals ready to sign keep the dock badge live from any screen.
+  const mm = await api('/api/matchmaking/summary');
+  if (mm && !mm.error) {
+    const m = (mm.summary || {}).matches || {};
+    navCount('nav-outbound', Number(m.READY_FOR_REVIEW_AND_SIGNING) || 0);
+  }
 }, 20000);
 
 // Data tabs: auto-refresh live views without clobbering anything in progress.
@@ -6069,6 +6156,8 @@ setInterval(() => {
   if (document.hidden || _locked) return;
   switch (currentTab) {
     case 'today': loadToday(); loadTrend(); loadSetupStatus(); loadTodayActivity(); break;
+    case 'deals': loadMatchmaking(); break;
+    case 'inbox': loadInbox(); break;
     case 'calendar': loadCalendar(); break;
     case 'numbers': loadNumbers(); break;
     case 'companies': if (!companyDrill) loadCompanies(); break;

@@ -1,5 +1,5 @@
-"""The dashboard's frame: six places in a dock, every older tab still
-reachable, a layout that reads its own container, and the Calendar route."""
+"""The dashboard's frame: three places in a dock, the matchmaking screens, an
+icon sprite that renders, and the Calendar route that still serves the API."""
 
 import asyncio
 import re
@@ -228,3 +228,60 @@ def test_stats_exposes_openai_compatible_calls(client):
     data = client.get("/api/stats").json()
     assert "error" not in data, data
     assert isinstance(data["openai_compat_calls_today"], int)
+
+
+def test_the_icon_sprite_is_back_so_every_icon_renders():
+    """The rebuild dropped the <symbol> sprite, which left every icon() call
+    rendering an empty <use>. The sprite is required, and every name the JS
+    asks for must exist in it."""
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    js = (WEB / "app.js").read_text(encoding="utf-8")
+    css = (WEB / "app.css").read_text(encoding="utf-8")
+    assert '<symbol id="i-check"' in html
+    assert html.count("<symbol ") >= 30
+    for name in sorted(set(re.findall(r"icon\('([a-z]+)'", js))):
+        assert f'id="i-{name}"' in html, name
+    assert "svg.icon" in css and "stroke:currentColor" in css
+
+
+def test_the_engine_screen_is_styled_and_its_status_reads():
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    js = (WEB / "app.js").read_text(encoding="utf-8")
+    css = (WEB / "app.css").read_text(encoding="utf-8")
+    # The status block had no styles at all, and the poll swapped the dot onto
+    # an unstyled `dot` class: both had to be fixed for the screen to read.
+    for needle in (".status-big", ".status-meta", ".status-big .label",
+                   ".label.running", ".label.stopped"):
+        assert needle in css, needle
+    assert "className = 'status-dot '" in js
+    assert "className = 'dot '" not in js
+    assert 'id="control-dot"' in html and 'id="control-label"' in html
+    # The header status is a button that opens the Engine screen it describes.
+    assert 'class="engine header-status" id="header-status"' in html
+    assert 'onclick="goTab(\'controls\')"' in html
+
+
+def test_the_inbox_screen_reads_the_real_api_shapes():
+    js = (WEB / "app.js").read_text(encoding="utf-8")
+    assert "async function loadInbox()" in js
+    assert "case 'inbox': loadInbox();" in js
+    for api_path in ("/api/outbox", "/api/conversations", "/api/inboxes"):
+        assert f"api('{api_path}')" in js, api_path
+    # Guessed shapes render an empty screen forever: the real ones are required.
+    assert "outbox.sent" in js and "outbox.pending" in js and "outbox.approved" in js
+    assert "boxData.inboxes" in js
+    assert "c.thread" in js and "c.emails" in js      # the thread with the emails it answers
+    assert "navCount('nav-inbound'" in js
+
+
+def test_the_matchmaking_visuals_are_all_styled():
+    css = (WEB / "app.css").read_text(encoding="utf-8")
+    js = (WEB / "app.js").read_text(encoding="utf-8")
+    for needle in (".stats {", ".sec {", ".empty {", ".convo-card", ".thread-msg.sent",
+                   ".thread-email", ".nav-count:empty", "main.is-card", ".back {",
+                   ".badge.t-good", ".badge.t-waiting", ".avatar"):
+        assert needle in css, needle
+    # The dock badges: deals ready to sign, replies waiting on a human.
+    assert "navCount('nav-outbound', ready)" in js
+    assert "navCount('nav-inbound', st.needs_human || 0)" in js
+    assert ".nav-count:empty { display:none; }" in css
