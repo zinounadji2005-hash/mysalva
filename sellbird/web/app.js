@@ -607,6 +607,7 @@ function toggleVisibility(inputId) {
 // unchanged. Unknown legacy names fall back to `deals`.
 const SCREENS = {
   deals:    {place: 'outbound', pill: 'Brands & creators'},
+  inbox:    {place: 'inbound', pill: 'Inbox'},
   setup:    {place: 'setup'},
   hosted:   {place: 'setup', parent: 'setup'},
   controls: {place: 'setup', parent: 'setup'},
@@ -758,6 +759,7 @@ function loadCurrentTab() {
   switch (currentTab) {
     case 'setup': loadSetup(); break;
     case 'deals': loadMatchmaking(); break;
+    case 'inbox': loadInbox(); break;
     case 'hosted': loadHosted(); break;
     case 'controls': loadSellbirdStatus(); loadLogs(); break;
   }
@@ -1857,12 +1859,59 @@ async function loadHosted() {
   };
   el.innerHTML = HOSTED_GROUPS.map(g =>
     '<div class="subhead">' + escHtml(g.title) + (g.hint ? ' <span class="hint">' + escHtml(g.hint) + '</span>' : '') + '</div>' +
-    '<div class="card"><div class="form-row">' + g.fields.map(fieldHtml).join('') + '</div></div>').join('') +
+    '<div class="card"><div class="form-row">' + g.fields.map(fieldHtml).join('') + '</div>' +
+    (g.title === 'Telegram and discovery'
+      ? '<div class="btn-group" style="margin-top:var(--sp-4)"><button class="btn btn-secondary btn-sm" id="telegram-test-btn" onclick="testTelegram()">Test Telegram</button>' +
+        '<span class="hint">Saves nothing; sends a test message to the connected bot. Save variables first if you just changed keys.</span></div>'
+      : '') +
+    '</div>').join('') +
     '<div class="card"><p class="desc">Stored in <code>' + escHtml(d.env_file) + '</code>. ' +
     (d.hosted ? 'This file is on the mounted volume, so a redeploy keeps your keys.' :
       'This file is local to this machine.') +
     ' Stop and start the engine under Set up, Engine after saving.</p>' +
     '<button class="btn btn-primary" onclick="saveHosted()">Save variables</button></div>';
+}
+
+async function loadInbox() {
+  const el = document.getElementById('inbox-body');
+  if (!el) return;
+  const [outbox, convos, inboxes] = await Promise.all([
+    api('/api/outbox'), api('/api/conversations'), api('/api/inboxes')]);
+  const sent = (Array.isArray(outbox) ? outbox : (outbox && outbox.items) || []);
+  const conv = Array.isArray(convos) ? convos : [];
+  const boxes = (inboxes && (inboxes.inboxes || inboxes.items)) || (Array.isArray(inboxes) ? inboxes : []);
+  const isSent = s => ['sent', 'approved'].includes(s.status);
+  const sentList = sent.filter(isSent);
+  const received = conv.length;
+  const replies = sentList.length;
+  const row = (x, kind) => '<div class="deal">' +
+    '<p class="t"><b>' + escHtml(x.to_email || x.prospect_email || x.from_email || x.who || '(unknown)') + '</b> ' +
+      '<span class="tag">' + escHtml(kind) + '</span> <span class="tag">' + escHtml(x.status || '') + '</span></p>' +
+    '<p class="s">' + escHtml(x.subject || '(no subject)') + '</p>' +
+    '<p class="s muted">' + escHtml((x.body || x.snippet || x.preview || '').slice(0, 240)) + '</p></div>';
+  el.innerHTML =
+    '<div class="stats-grid">' +
+      '<div class="stat"><div class="n">' + sentList.length + '</div><div class="k">Sent</div></div>' +
+      '<div class="stat"><div class="n">' + received + '</div><div class="k">Received</div></div>' +
+      '<div class="stat"><div class="n">' + conv.filter(c => c.replied || c.replies || c.status === 'replied').length + '</div><div class="k">Replies</div></div>' +
+      '<div class="stat"><div class="n">' + boxes.length + '</div><div class="k">Inboxes</div></div>' +
+    '</div>' +
+    '<div class="subhead">Sent</div>' + (sentList.length ? sentList.slice(0, 50).map(x => row(x, 'sent')).join('') : '<p class="muted">Nothing sent yet.</p>') +
+    '<div class="subhead">Received &amp; replies</div>' + (conv.length ? conv.slice(0, 50).map(c => '<div class="deal"><p class="t"><b>' +
+      escHtml(c.prospect_email || c.email || c.from_email || '(unknown)') + '</b> <span class="tag">' + escHtml(c.status || '') + '</span></p>' +
+      '<p class="s">' + escHtml(c.last_message || c.snippet || c.subject || '') + '</p></div>').join('') : '<p class="muted">No messages received yet.</p>');
+}
+
+async function testTelegram() {
+  const btn = document.getElementById('telegram-test-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
+  try {
+    const data = await api('/api/telegram/test', {method: 'POST'});
+    if (data && data.success) showToast(data.message || 'Test message sent.', 'success');
+    else showToast((data && data.message) || 'Telegram test failed.', 'error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Test Telegram'; }
+  }
 }
 
 async function saveHosted() {

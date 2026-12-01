@@ -58,6 +58,7 @@ main { flex:1; padding:var(--sp-5); max-width:var(--maxw); width:100%; margin:0 
 .panel-2, .card.flat { background:var(--panel-2); box-shadow:none; }
 .subhead { font-weight:700; margin:var(--sp-5) 0 var(--sp-3); font-size:13px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); }
 .subhead .hint { font-weight:500; letter-spacing:0; text-transform:none; font-size:var(--fs-caption); color:var(--muted); margin-left:auto; }
+.subhead { line-height:1.6; } .subhead + .card { margin-top:var(--sp-4); }
 
 /* layout sizes to its own frame */
 .grid { display:grid; gap:var(--sp-4); grid-template-columns:repeat(3,1fr); }
@@ -114,11 +115,13 @@ tr:last-child td { border-bottom:0; }
 .btn-secondary { background:var(--panel); } .btn-ghost { border-color:transparent; background:transparent; color:var(--muted); }
 .btn-danger { color:var(--bad); border-color:var(--bad); } .btn-sm { padding:4px 10px; font-size:var(--fs-caption); }
 .btn-group { display:flex; gap:var(--sp-3); flex-wrap:wrap; }
-.fields { max-width:560px; } .form-group { margin-bottom:var(--sp-4); }
-.form-label { display:block; font-weight:600; margin-bottom:5px; font-size:var(--fs-sm); }
+.fields { max-width:560px; } .form-group { margin-bottom:var(--sp-5); clear:both; }
+.form-label { display:block; font-weight:600; margin-bottom:6px; font-size:var(--fs-sm); line-height:1.4; }
+.form-group .hint { display:block; margin:6px 0 0; line-height:1.4; color:var(--muted); font-size:var(--fs-caption); }
+.form-group .email-tag { display:inline-block; margin-left:6px; }
 .form-input { width:100%; padding:10px 12px; border:1px solid var(--line-strong); border-radius:var(--radius-sm); background:var(--bg); color:var(--ink); font:inherit; }
 .form-input:focus { outline:2px solid var(--accent); outline-offset:1px; border-color:var(--accent); }
-textarea.form-input { height:auto; line-height:1.5; } .form-row { display:flex; gap:var(--sp-3); flex-wrap:wrap; } .form-row .form-group { flex:1; min-width:150px; }
+textarea.form-input { height:auto; line-height:1.5; } .form-row { display:flex; gap:var(--sp-5); flex-wrap:wrap; margin-bottom:var(--sp-4); } .form-row .form-group { flex:1; min-width:180px; margin-bottom:var(--sp-4); }
 .check-line { display:flex; align-items:center; gap:8px; margin:8px 0; } .more-fields { margin:8px 0; } .settings-row { display:flex; gap:var(--sp-4); flex-wrap:wrap; } .settings-row > div:first-child { flex:1; min-width:220px; }
 
 /* matchmaking-only dock */

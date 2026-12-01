@@ -876,6 +876,26 @@ async def save_hosted_settings(request: Request):
             "message": "Saved. Stop and start the engine to apply the changes."}
 
 
+@app.post("/api/telegram/test")
+async def telegram_test():
+    """Send a test message to the connected Telegram bot. Zero-noise only at
+    READY_FOR_REVIEW_AND_SIGNING; this is an explicit manual test, never a
+    deal alert. No token is echoed back."""
+    from sellbird.integrations.telegram import TelegramNotifier
+    from sellbird.config import load_env
+    try:
+        notifier = TelegramNotifier.from_env(load_env())
+    except Exception:
+        notifier = TelegramNotifier()
+    if not notifier.is_configured():
+        return {"success": False, "message": "TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is not set."}
+    result = await notifier.send_message(
+        "0XLOG SALVA test message: Telegram bot connected.", parse_mode="HTML")
+    return {"success": result.ok,
+            "message": result.error or "Test message sent to your Telegram bot.",
+            "message_id": result.message_id}
+
+
 @app.post("/api/trulyinbox/connect")
 async def trulyinbox_connect(request: Request):
     """Check a TrulyInbox key against the sending mailbox, then save it to .env."""

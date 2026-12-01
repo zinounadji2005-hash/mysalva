@@ -16,8 +16,8 @@ from sellbird.state import StateManager
 
 WEB = Path(__file__).resolve().parent.parent / "sellbird" / "web"
 # Matchmaking-only dashboard. Legacy screens removed; security infra intact.
-PLACES = ["outbound", "setup"]
-MATCHMAKING_SCREENS = ["deals", "setup", "hosted", "controls", "help"]
+PLACES = ["outbound", "inbound", "setup"]
+MATCHMAKING_SCREENS = ["deals", "inbox", "setup", "hosted", "controls", "help"]
 
 
 def _screens() -> dict:

@@ -48,6 +48,12 @@
       <div id="deals-body"><p class="desc">Loading…</p></div>
     </div>
 
+    <!-- Inbox: sent + received + replies + details -->
+    <div id="inbox" class="section">
+      <div class="section-head"><h1 tabindex="-1">Inbox</h1><p>Everything sent, received, and replied to, with details.</p></div>
+      <div id="inbox-body"><p class="desc">Loading…</p></div>
+    </div>
+
     <!-- Matchmaking-only Set up -->
     <div id="setup" class="section">
       <div class="section-head"><h1 tabindex="-1">Set up</h1><p>Matchmaking-only. Engine, hosted variables, help.</p></div>
@@ -104,6 +110,8 @@
   <nav class="navlist" aria-label="0XLOG SALVA">
     <button type="button" aria-label="Brands and creators" class="navitem on" data-place="outbound" onclick="goTab('deals')" aria-current="page">
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10.5 13.5M21 3l-6.5 18-4-7.5L3 9.5z"/></svg><span class="lbl" aria-hidden="true">Brands &amp; creators</span><span class="nav-count" id="nav-outbound"></span></button>
+    <button type="button" aria-label="Inbox" class="navitem" data-place="inbound" onclick="goTab('inbox')">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 13l2.5-7h11L20 13v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 13h4.5l1 2h5l1-2H20"/></svg><span class="lbl" aria-hidden="true">Inbox</span><span class="nav-count" id="nav-inbound"></span></button>
     <button type="button" aria-label="Set up" class="navitem" data-place="setup" onclick="goTab('setup')">
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM14 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1zM14 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z"/></svg><span class="lbl" aria-hidden="true">Set up</span><span class="nav-count" id="nav-setup"></span></button>
   </nav>
